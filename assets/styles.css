@@ -57,10 +57,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid rgba(0,113,2
 svg { display: block; }
 
 /* ---------- stage (scale-to-fit 1440×900) ---------- */
-#viewport { position: fixed; inset: 0; display: grid; place-items: center; padding-bottom: 72px; }
-#stage { width: 1440px; height: 900px; position: relative; transform-origin: center center;
+#viewport { position: fixed; inset: 0; overflow: hidden; }
+/* stage is placed by fit() in app.js: top-left origin + computed left/top, so the scaled box is truly centred */
+#stage { width: 1440px; height: 900px; position: absolute; left: 0; top: 0; transform-origin: 0 0;
   border-radius: 18px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.18); }
-.export #viewport { padding: 0; }
+.export #stage { position: relative; }
 .export #stage { border-radius: 0; box-shadow: none; }
 .export body, body.export { background: var(--canvas); }
 
@@ -373,7 +374,8 @@ svg { display: block; }
 #dock { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px;
   border-radius: 999px; background: rgba(255,255,255,.78); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);
   border: 1px solid rgba(255,255,255,.9); box-shadow: 0 10px 30px rgba(0,0,0,.12); z-index: 100; }
-#dock button { height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+#dock button { height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; flex: none; }
+@media (max-width: 1100px) { #dock { max-width: calc(100vw - 16px); overflow-x: auto; } }
 #dock button.on { background: var(--ink); color: #fff; }
 #dock .sep { width: 1px; height: 22px; background: rgba(0,0,0,.12); margin: 0 4px; }
 #dock .aoi-t.on { background: var(--indigo); }

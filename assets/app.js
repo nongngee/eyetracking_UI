@@ -396,8 +396,13 @@ document.addEventListener('keydown', e => {
 /* ------------------------------------------------------------------ fit stage to window */
 function fit() {
   if (EXPORT) return;
-  const s = Math.min((innerWidth - 32) / 1440, (innerHeight - 72 - 24) / 900, 1.25);
-  $('#stage').style.transform = `scale(${s})`;
+  const M = 20, DOCK = 72;                       // side/top margin, space reserved for the dock
+  const availW = innerWidth - M * 2, availH = innerHeight - M - DOCK;
+  const s = Math.max(0.3, Math.min(availW / 1440, availH / 900, 1.5));
+  const st = $('#stage');
+  st.style.transform = `scale(${s})`;
+  st.style.left = Math.round((innerWidth - 1440 * s) / 2) + 'px';
+  st.style.top = Math.round(M + (availH - 900 * s) / 2) + 'px';
 }
 
 /* ------------------------------------------------------------------ static frames (export / Figma) */
