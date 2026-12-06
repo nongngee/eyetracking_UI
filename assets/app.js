@@ -1,4 +1,4 @@
-/* Exam Gaze UI prototype — apple-light preset
+/* Exam Gaze UI prototype — apple-light preset · S0 role select → examinee (S1–S6) or teacher (S9 editor, S7–S8 reports)
    Modes:  index.html                → interactive prototype
            ?export=1&screen=s5       → single static frame (1440×900) for screenshots
            ?all=1                    → all 8 static frames stacked (print to PDF)
@@ -12,6 +12,18 @@ const EXPORT = P.has('export') || ALL;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LETTERS = ['A', 'B', 'C', 'D'];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');   // **bold**, newline
+const clone = o => JSON.parse(JSON.stringify(o));
+const hasNoteOf = q => !!(q.note && (String(q.note.text || '').trim() || String(q.note.title || '').trim()));
+const STORE = 'examgaze.quiz.v1', STORE_META = 'examgaze.meta.v1';
+const DEFAULT_QUIZ = clone(QUIZ);
+const META = { title: REPORT.exam, desc: 'แบบทดสอบการอ่านภาษาอังกฤษ ทำทีละข้อ ไม่จำกัดเวลา · ใช้ทดลองระบบวิเคราะห์พฤติกรรมการอ่าน' };
+const DEFAULT_META = clone(META);
+function loadSaved() {
+  try { const s = JSON.parse(localStorage.getItem(STORE)); if (Array.isArray(s) && s.length) QUIZ.splice(0, QUIZ.length, ...s); } catch (e) { /* ignore */ }
+  try { const m = JSON.parse(localStorage.getItem(STORE_META)); if (m && typeof m.title === 'string') Object.assign(META, m); } catch (e) { /* ignore */ }
+}
 
 /* ------------------------------------------------------------------ icons */
 const PATHS = {
@@ -35,6 +47,16 @@ const PATHS = {
   pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>',
   camoff: '<path d="M3 3l18 18M10 6h3a3 3 0 0 1 3 3v1l5-3v10M16 16v-.5M14 18H6a3 3 0 0 1-3-3V9a3 3 0 0 1 2-2.8"/>',
   arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
+  text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  teacher: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 12l3-3 2 2 4-4"/>',
+  student: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/>',
+  swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 function ic(name, size = 20, sw = 2) {
   if (name === 'dot-blue' || name === 'dot-gray') {
@@ -60,7 +82,8 @@ const BLOBS = '<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3">
 const BRAND = '<div class="brand"><span class="logo">' + ic('eye', 20) + '</span>ระบบวิเคราะห์การอ่านข้อสอบ</div>';
 
 /* ------------------------------------------------------------------ state */
-const state = { screen: 's1', q: 1, answers: {}, consent: [false, false], aoi: false, item: 3, timers: [] };
+const state = { screen: 's0', role: null, q: 1, answers: {}, consent: [false, false], aoi: false, item: 3, timers: [],
+  draft: null, meta: null, eq: 1, dirty: false, adv: false };   // adv = key-area panel open   // draft = teacher's unsaved copy of QUIZ, eq = question open in the editor
 function clearTimers() { state.timers.forEach(clearTimeout); state.timers = []; }
 
 /* ------------------------------------------------------------------ S1 consent */
@@ -119,43 +142,45 @@ function chartHTML(c) {
   }
   return `<div class="hchart">${c.data.map(([l, v]) => `<div class="hrow"><span class="hl">${l}</span><div class="htrack"><div class="hbar" style="width:${v / c.max * 100}%"></div></div><span class="hv num">${v}</span></div>`).join('')}</div>`;
 }
-function renderQuiz(qn, answers, root = $('#s5')) {
-  const q = QUIZ[qn - 1];
-  const hasFig = !!(q.chart || q.passage);
-  const nav = QUIZ.map(x => `<button class="qn ${x.id === qn ? 'current' : answers[x.id] ? 'answered' : ''}" data-q="${x.id}" aria-label="ข้อ ${x.id}">${x.id}</button>`).join('');
-  const fig = q.chart
-    ? `<div class="figure glass" data-name="Figure"><div class="aoi"><span>FIGURE</span></div><div class="ft">${q.chart.title}</div>${chartHTML(q.chart)}</div>`
-    : q.passage ? `<div class="figure glass" data-name="Passage" style="flex:none"><div class="aoi"><span>PASSAGE</span></div><div class="passage"><span class="ptitle">${q.passage.title}</span>${q.passage.text}</div></div>` : '';
+function renderQuiz(qn, answers, root = $('#s5'), list = QUIZ, preview = false) {
+  const q = list[qn - 1];
+  const aoi = (k, label) => `<div class="aoi${q.keyAoi && q.keyAoi[k] === false ? ' off' : ''}"><span>${label}</span></div>`;
+  const hasFig = !!(q.image || q.chart), hasNote = hasNoteOf(q);
+  const nav = list.map(x => `<button class="qn ${x.id === qn ? 'current' : answers[x.id] ? 'answered' : ''}" data-q="${x.id}" aria-label="ข้อ ${x.id}">${x.id}</button>`).join('');
+  const fig = q.image
+    ? `<div class="figure glass" data-name="Image">${aoi('fig', 'FIGURE')}<div class="imgbox"><img src="${q.image.src}" alt="${esc(q.image.name)}"></div></div>`
+    : q.chart ? `<div class="figure glass" data-name="Figure">${aoi('fig', 'FIGURE')}<div class="ft">${esc(q.chart.title)}</div>${chartHTML(q.chart)}</div>` : '';
+  const note = hasNote ? `<div class="info glass" data-name="Text">${aoi('note', 'TEXT')}<div class="passage">${q.note.title ? `<span class="ptitle">${esc(q.note.title)}</span>` : ''}${fmt(q.note.text)}</div></div>` : '';
   const choices = q.choices.map((c, i) => {
     const L = LETTERS[i], sel = answers[qn] === L;
-    return `<button class="choice glass ${sel ? 'sel' : ''}" data-choice="${L}"><span class="letter">${L}</span>${c}<span class="chk">${ic('check', 22, 2.6)}</span></button>`;
+    return `<button class="choice glass ${sel ? 'sel' : ''}" data-choice="${L}"><span class="letter">${L}</span>${esc(c)}<span class="chk">${ic('check', 22, 2.6)}</span></button>`;
   }).join('');
-  const last = qn === QUIZ.length;
+  const last = qn === list.length;
   root.innerHTML = `${BLOBS}
   <header class="qbar glass" data-name="Quiz bar">
-    <div class="row"><span class="qcount">ข้อ ${qn} จาก ${QUIZ.length}</span><div class="qnav">${nav}</div></div>
+    <div class="row"><span class="qcount">ข้อ ${qn} จาก ${list.length}</span><div class="qnav">${nav}</div></div>
     <div class="row gap12"><span class="chip ok"><span class="dot"></span>กล้องทำงาน</span>
       <button class="btn secondary sm" data-action="pause">${ic('pause', 16)}พักการเก็บข้อมูล</button></div>
   </header>
   <main class="qmain">
     <div class="qleft">
-      <div class="stem glass" data-name="Stem" style="${hasFig ? '' : 'flex:1'}"><div class="aoi"><span>STEM</span></div>
-        <div class="tag">คำถาม</div><p>${q.stem}</p></div>
-      ${fig}
+      <div class="stem glass" data-name="Stem" style="${hasFig || hasNote ? '' : 'flex:1'}">${aoi('stem', 'STEM')}
+        <div class="tag">คำถาม</div><p>${fmt(q.stem) || '<span style="color:#A1A1A6">ยังไม่มีโจทย์</span>'}</p></div>
+      ${fig}${note}
     </div>
-    <div class="qright" data-name="Choices"><div class="aoi"><span>CHOICES</span></div>${choices}</div>
+    <div class="qright" data-name="Choices">${aoi('choices', 'CHOICES')}${choices}</div>
   </main>
   <footer class="qfoot glass" data-name="Navigation bar">
     <button class="btn secondary" data-action="prev" ${qn === 1 ? 'disabled' : ''}>${ic('chevL', 18, 2.4)}ย้อนกลับ</button>
     <span class="hint">เปลี่ยนคำตอบได้จนกว่าจะส่งแบบทดสอบ</span>
     <button class="btn primary" data-action="next">${last ? 'ตรวจทานคำตอบ' : 'ข้อถัดไป'}${ic('chevR', 18, 2.4)}</button>
   </footer>
-  <div class="overlay" id="pauseOverlay"><div class="modal">
+  ${preview ? '' : `<div class="overlay" id="pauseOverlay"><div class="modal">
     <div class="bigicon" style="background:rgba(255,159,10,.15);color:#B25000">${ic('pause', 30)}</div>
     <div class="h2">พักการเก็บข้อมูลอยู่</div>
     <p class="lead" style="margin-top:10px">ช่วงพักจะไม่ถูกนำไปวิเคราะห์ เมื่อพร้อมแล้วกดทำต่อเพื่อกลับไปที่ข้อ ${qn}</p>
-    <button class="btn primary" style="margin-top:28px" data-close>ทำข้อสอบต่อ</button></div></div>`;
-  root.classList.toggle('show-aoi', state.aoi);
+    <button class="btn primary" style="margin-top:28px" data-close>ทำข้อสอบต่อ</button></div></div>`}`;
+  root.classList.toggle('show-aoi', preview || state.aoi);
 }
 
 /* ------------------------------------------------------------------ S6 review */
@@ -201,26 +226,187 @@ function renderReview(answers, root = $('#s6')) {
     <div class="h2">ส่งแบบทดสอบแล้ว</div>
     <p class="lead" style="margin-top:10px">ระบบปิดกล้องเรียบร้อย ขอบคุณที่เข้าร่วมการทดลอง</p>
     <div class="chip" style="margin-top:18px">${ic('camoff', 16)}กล้องปิดแล้ว</div>
-    <div class="row gap12" style="justify-content:center;margin-top:28px"><button class="btn secondary" data-close>ปิด</button><button class="btn primary" data-go="s7">ดูมุมมองผู้สอน (สาธิต)</button></div>
+    <div class="row gap12" style="justify-content:center;margin-top:28px"><button class="btn secondary" data-close>ปิด</button><button class="btn primary" data-go="s0">กลับไปหน้าเลือกบทบาท</button></div>
   </div></div>`;
 }
 
 /* ------------------------------------------------------------------ teacher shell */
 function teacherShell(active, body) {
-  const nav = [['s7', 'grid', 'ภาพรวมรายข้อ'], ['s8', 'doc', 'รายละเอียดรายข้อ'], ['quality', 'pulse', 'คุณภาพข้อมูล'], ['csv', 'download', 'ส่งออกข้อมูล (CSV)']]
-    .map(([k, i, t]) => `<button class="nav ${k === active ? 'on' : ''}" ${k.startsWith('s') ? `data-go="${k}"` : `data-action="${k}"`}>${ic(i, 18)}${t}</button>`).join('');
+  const item = ([k, i, t]) => `<button class="nav ${k === active ? 'on' : ''}" ${/^s\d$/.test(k) ? `data-go="${k}"` : `data-action="${k}"`}>${ic(i, 18)}${t}</button>`;
   return `${BLOBS}
-  <header class="topbar glass" data-name="Top bar">${BRAND}<div class="topbar-right"><span class="chip">${ic('users', 16)}ผู้สอน</span><span class="avatar">อ</span></div></header>
+  <header class="topbar glass" data-name="Top bar">${BRAND}<div class="topbar-right"><span class="chip">${ic('teacher', 16)}ผู้สอน</span><span class="avatar">อ</span></div></header>
   <aside class="side glass col" data-name="Sidebar">
     <div class="sec">แบบทดสอบ</div>
-    <div class="exam">${REPORT.exam}<div class="tiny">${QUIZ.length} ข้อ · ผู้เข้าร่วม ${REPORT.n} คน</div></div>
+    <div class="exam">${esc(META.title)}<div class="tiny">${QUIZ.length} ข้อ · ผู้เข้าร่วม ${REPORT.n} คน</div></div>
+    <div class="sec">ออกแบบ</div>
+    <div class="col" style="gap:4px">${item(['s9', 'edit', 'ออกแบบข้อสอบ'])}</div>
     <div class="sec">รายงาน</div>
-    <div class="col gap8" style="gap:4px">${nav}</div>
+    <div class="col" style="gap:4px">${[['s7', 'grid', 'ภาพรวมรายข้อ'], ['s8', 'doc', 'รายละเอียดรายข้อ'], ['quality', 'pulse', 'คุณภาพข้อมูล'], ['csv', 'download', 'ส่งออกข้อมูล (CSV)']].map(item).join('')}</div>
     <div class="spacer"></div>
-    <div class="tiny row gap8" style="padding:0 12px;align-items:flex-start"><span style="margin-top:2px">${ic('shield', 15)}</span>แสดงเฉพาะผลรวมของกลุ่ม ไม่แสดงชื่อผู้สอบ</div>
+    <button class="nav" data-go="s0">${ic('swap', 18)}เปลี่ยนบทบาท</button>
+    <div class="tiny row gap8" style="padding:8px 12px 0;align-items:flex-start"><span style="margin-top:2px">${ic('shield', 15)}</span>แสดงเฉพาะผลรวมของกลุ่ม ไม่แสดงชื่อผู้สอบ</div>
   </aside>
   <main class="tmain">${body}</main>`;
 }
+
+/* ------------------------------------------------------------------ S9 exam editor (teacher) — form style, like Google / Microsoft Forms
+   One centred column: title card → question cards (only the selected one is expanded for editing) → "เพิ่มคำถาม".
+   A floating toolbar on the right adds a question / image / text to the selected question. */
+const AOI_LABEL = { stem: 'โจทย์', fig: 'รูปประกอบ', note: 'ข้อความประกอบ', choices: 'ตัวเลือก' };
+const aoiKeys = q => ['stem', ...(q.image || q.chart ? ['fig'] : []), ...(hasNoteOf(q) ? ['note'] : []), 'choices'];
+const curQ = () => state.draft[state.eq - 1];
+const markDirty = () => { state.dirty = true; };
+const renumber = () => state.draft.forEach((q, i) => { q.id = i + 1; });
+const plain = s => String(s || '').replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ').trim();
+function autoGrow(t) { if (!t || !t.offsetParent) return; t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+function updateSaveState() {
+  const s = $('#saveState'); if (!s) return;
+  s.innerHTML = state.dirty ? '<span class="chip warn"><span class="dot"></span>ยังไม่บันทึก</span>' : '<span class="chip ok"><span class="dot"></span>บันทึกแล้ว</span>';
+}
+function revealActive(smooth) {
+  const cv = $('#fcanvas'), a = $('#activeQ'); if (!cv || !a) return;
+  const top = a.offsetTop - 12, bottom = a.offsetTop + a.offsetHeight + 12;
+  let target = null;
+  if (top < cv.scrollTop) target = top;
+  else if (bottom > cv.scrollTop + cv.clientHeight) target = Math.min(top, bottom - cv.clientHeight);
+  if (target !== null) cv.scrollTo({ top: Math.max(0, target), behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function qMini(x) {
+  const incomplete = !x.stem.trim() || x.choices.some(c => !c.trim());
+  const bits = [x.topic ? esc(x.topic) : '',
+    (x.image || x.chart) ? `<span class="m">${ic('image', 13)}รูป</span>` : '',
+    hasNoteOf(x) ? `<span class="m">${ic('text', 13)}ข้อความประกอบ</span>` : '',
+    incomplete ? `<span class="m" style="color:#B25000">${ic('alert', 13, 2.8)}ยังกรอกไม่ครบ</span>` : `<span class="m">${ic('check', 13, 2.8)}เฉลย ${x.key}</span>`].filter(Boolean);
+  return `<div class="fcard glass qmini" data-eq="${x.id}" role="button" tabindex="0" data-name="ข้อ ${x.id} (ย่อ)">
+    <span class="qno">${x.id}</span>
+    <div class="grow" style="min-width:0"><div class="qs ell">${esc(plain(x.stem)) || '<span style="color:#A1A1A6">ยังไม่มีโจทย์</span>'}</div>
+      <div class="meta">${bits.join('<span class="dotsep">·</span>')}</div></div>
+    <span class="editico">${ic('edit', 18)}</span></div>`;
+}
+
+function qActive(q) {
+  const n = q.note;
+  const x = (act, label) => `<button class="att-x" data-action="${act}" title="${label}" aria-label="${label}">${ic('x', 16, 2.2)}</button>`;
+  const img = q.image
+    ? `<div class="att att-img" data-name="รูปประกอบ"><div class="att-head">${ic('image', 15)}<span class="grow ell">รูปประกอบ · ${esc(q.image.name)}</span><span class="tiny">${q.image.w} × ${q.image.h} px</span>
+        <button class="ibtn" data-action="pick-img">เปลี่ยนรูป</button>${x('remove-img', 'ลบรูป')}</div>
+      <div class="imgwrap"><img src="${q.image.src}" alt="${esc(q.image.name)}"></div></div>`
+    : q.chart ? `<div class="att att-img" data-name="รูปประกอบ"><div class="att-head">${ic('image', 15)}<span class="grow">รูปประกอบ · กราฟตัวอย่างจากระบบ</span>
+        <button class="ibtn" data-action="pick-img">นำเข้ารูปแทน</button>${x('remove-img', 'ลบรูป')}</div>
+      <div class="chartbox"><div class="ft" style="font-size:15px;font-weight:600">${esc(q.chart.title)}</div>${chartHTML(q.chart)}</div></div>` : '';
+  const txt = n ? `<div class="att att-text" data-name="ข้อความประกอบ"><div class="att-head">${ic('text', 15)}<span class="grow">ข้อความประกอบ / คำอธิบายเพิ่มเติม</span>${x('remove-note', 'ลบข้อความประกอบ')}</div>
+      <div class="body"><input class="input line" data-f="noteTitle" value="${esc(n.title)}" placeholder="หัวข้อข้อความ เช่น LIBRARY NOTICE (ไม่บังคับ)">
+        <textarea class="input line ta" rows="2" data-f="noteText" placeholder="ข้อความที่ผู้สอบต้องอ่าน คำอธิบายสัญลักษณ์ หรือหมายเหตุของรูป">${esc(n.text)}</textarea></div></div>` : '';
+  const needImg = !q.image && !q.chart, needTxt = !n;
+  const add = needImg || needTxt ? `<div class="addrow">
+      ${needImg ? `<button class="addbtn" data-action="pick-img">${ic('image', 16)}เพิ่มรูปประกอบ</button>` : ''}
+      ${needTxt ? `<button class="addbtn" data-action="add-note">${ic('text', 16)}เพิ่มข้อความประกอบ</button>` : ''}
+      ${needImg ? '<span class="tiny">หรือลากไฟล์รูปมาวางในการ์ดนี้</span>' : ''}</div>` : '';
+  const opts = q.choices.map((c, i) => {
+    const L = LETTERS[i], on = q.key === L;
+    return `<div class="opt-row ${on ? 'on' : ''}"><button class="radio" data-key="${L}" title="ตั้ง ${L} เป็นเฉลย" aria-label="ตั้ง ${L} เป็นเฉลย"><i></i></button><span class="optl">${L}</span>
+      <input class="input optin" data-f="choice" data-i="${i}" value="${esc(c)}" placeholder="ตัวเลือก ${L}">${on ? `<span class="keytag">${ic('check', 12, 3)}เฉลย</span>` : ''}</div>`;
+  }).join('');
+  const panel = state.adv ? `<div class="aoipanel" data-name="ส่วนสำคัญ"><div class="h3" style="font-size:15px">ส่วนสำคัญที่ใช้วัดความครอบคลุม</div>
+      <div class="tiny">ระบบตรวจว่าผู้สอบมองส่วนที่เลือกครบหรือไม่ · ส่วนที่ไม่เลือกยังบันทึกเวลามองตามปกติ</div>
+      <div class="kchips">${aoiKeys(q).map(k => { const on = !(q.keyAoi && q.keyAoi[k] === false);
+        return `<button class="kchip ${on ? 'on' : ''}" data-kaoi="${k}" aria-pressed="${on}">${on ? ic('check', 13, 3) : ''}${AOI_LABEL[k]}</button>`; }).join('')}</div></div>` : '';
+  return `<div class="fcard glass active" id="activeQ" data-drop data-name="ข้อ ${q.id} (กำลังแก้ไข)"><div class="lbar"></div>
+    <div class="qhead"><span class="qno">${q.id}</span>
+      <input class="input line topic" data-f="topic" value="${esc(q.topic)}" placeholder="หัวข้อของข้อ เช่น การอ่านกราฟ (ไม่บังคับ)">
+      <span class="chip">${ic('check', 14, 2.6)}ปรนัย 4 ตัวเลือก</span></div>
+    <textarea class="input line ta big" rows="2" data-f="stem" placeholder="พิมพ์คำถาม">${esc(q.stem)}</textarea>
+    <div class="tiny" style="margin-top:6px">ทำตัวหนาด้วย **ข้อความ** · กด Enter เพื่อขึ้นบรรทัดใหม่</div>
+    ${img}${txt}${add}
+    <div class="opts">${opts}</div>
+    ${panel}
+    <div class="qfootbar"><span class="tiny grow">กดวงกลมหน้าตัวเลือกเพื่อกำหนดเฉลย</span>
+      <button class="ibtn ${state.adv ? 'on' : ''}" data-action="aoi-panel">${ic('eye', 16)}ส่วนสำคัญ</button><span class="vsep"></span>
+      <button class="ibtn" data-action="dup-q">${ic('copy', 16)}ทำสำเนา</button>
+      <button class="ibtn" data-action="del-q" ${state.draft.length < 2 ? 'disabled' : ''}>${ic('trash', 16)}ลบ</button></div>
+  </div>`;
+}
+
+function renderEditor(opts = {}) {
+  if (!state.draft) state.draft = clone(QUIZ);
+  if (!state.meta) state.meta = clone(META);
+  const D = state.draft, M = state.meta;
+  state.eq = Math.max(1, Math.min(state.eq, D.length));
+  const old = $('#fcanvas'), keep = old ? old.scrollTop : 0;
+  const imgs = D.filter(x => x.image || x.chart).length;
+  $('#s9').innerHTML = teacherShell('s9', `
+    <div class="fbar">
+      <div class="row gap12"><span class="h2" style="font-size:24px">ออกแบบข้อสอบ</span><span id="saveState"></span></div>
+      <div class="row gap12"><button class="btn secondary sm" data-action="try-q">${ic('eye', 16)}ดูตัวอย่าง</button>
+        <button class="btn primary sm" data-action="save">${ic('check', 16, 2.6)}บันทึก</button></div>
+    </div>
+    <div class="fcanvas" id="fcanvas">
+      <div class="fcol">
+        <div class="fcard glass title" data-name="ชื่อและคำอธิบายแบบทดสอบ"><div class="accent"></div>
+          <input class="input line title-in" data-f="title" value="${esc(M.title)}" placeholder="ชื่อแบบทดสอบ">
+          <textarea class="input line ta" rows="1" data-f="desc" placeholder="คำอธิบายแบบทดสอบ (ไม่บังคับ)" style="margin-top:10px">${esc(M.desc)}</textarea>
+          <div class="meta-row"><span class="m">${ic('doc', 14)}${D.length} ข้อ</span><span class="m">${ic('image', 14)}มีรูป ${imgs} ข้อ</span><span class="m">${ic('check', 14, 2.6)}ปรนัย 4 ตัวเลือก</span></div>
+        </div>
+        ${D.map(x => x.id === state.eq ? qActive(x) : qMini(x)).join('')}
+        <button class="addq" data-action="add-q">${ic('plus', 18, 2.4)}เพิ่มคำถาม</button>
+        <button class="restore" data-action="restore">คืนค่าข้อสอบตัวอย่าง</button>
+      </div>
+      <div class="ftools glass" data-name="แถบเครื่องมือ">
+        <button class="tool" data-action="add-q" title="เพิ่มคำถามใหม่">${ic('plus', 20, 2.2)}เพิ่มข้อ</button>
+        <button class="tool" data-action="pick-img" title="เพิ่มรูปในข้อที่เลือก">${ic('image', 20)}รูป</button>
+        <button class="tool" data-action="add-note" title="เพิ่มข้อความประกอบในข้อที่เลือก" ${curQ().note ? 'disabled' : ''}>${ic('text', 20)}ข้อความ</button>
+        <button class="tool" data-action="dup-q" title="ทำสำเนาข้อที่เลือก">${ic('copy', 20)}สำเนา</button>
+      </div>
+    </div>`);
+  $('#fcanvas').scrollTop = keep;
+  $$('#s9 textarea.ta').forEach(autoGrow);
+  if (opts.reveal) revealActive(!EXPORT);
+  updateSaveState();
+}
+
+function saveDraft() {
+  const D = state.draft;
+  const bad = D.find(q => !q.stem.trim() || q.choices.some(c => !c.trim()));
+  if (bad) {
+    state.eq = bad.id; renderEditor({ reveal: true });
+    if (!bad.stem.trim()) $('#s9 [data-f="stem"]').classList.add('invalid');
+    bad.choices.forEach((c, i) => { if (!c.trim()) $(`#s9 [data-f="choice"][data-i="${i}"]`).closest('.opt-row').classList.add('invalid'); });
+    toast(ic('alert', 18, 2.6), `ข้อ ${bad.id}: กรอกโจทย์และตัวเลือกให้ครบก่อนบันทึก`);
+    return false;
+  }
+  QUIZ.splice(0, QUIZ.length, ...clone(D));
+  if (!state.meta.title.trim()) state.meta.title = 'แบบทดสอบไม่มีชื่อ';
+  Object.assign(META, clone(state.meta));
+  Object.keys(state.answers).forEach(k => { if (+k > QUIZ.length) delete state.answers[k]; });
+  state.dirty = false;
+  let stored = true;
+  try { localStorage.setItem(STORE_META, JSON.stringify(META)); localStorage.setItem(STORE, JSON.stringify(QUIZ)); } catch (e) { stored = false; }
+  renderEditor();
+  toast(ic('check', 18, 3), stored ? 'บันทึกข้อสอบแล้ว' : 'บันทึกแล้ว แต่รูปใหญ่เกินกว่าจะเก็บไว้หลังปิดหน้า');
+  return true;
+}
+
+function importImage(file) {
+  if (!file || !/^image\//.test(file.type)) { toast(ic('alert', 18, 2.6), 'รองรับเฉพาะไฟล์รูปภาพ'); return; }
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
+    const w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+    const draw = opaque => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+      if (opaque) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); } g.drawImage(im, 0, 0, w, h); return c; };
+    const keepAlpha = /png|gif|svg|webp/.test(file.type);
+    let src = keepAlpha ? draw(false).toDataURL('image/png') : draw(true).toDataURL('image/jpeg', .88);
+    if (src.length > 1.5e6) src = draw(true).toDataURL('image/jpeg', .85);      // big PNGs → JPEG
+    URL.revokeObjectURL(url);
+    const q = curQ(); q.image = { src, name: file.name, w, h };
+    markDirty(); renderEditor();
+    toast(ic('image', 18), `นำเข้ารูป ${file.name} แล้ว`);
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); toast(ic('alert', 18, 2.6), 'เปิดไฟล์รูปนี้ไม่ได้'); };
+  im.src = url;
+}
+
 const DISCLAIMER = `<div class="disclaimer">${ic('info', 16)}ตัวเลขเป็นผลรวมของกลุ่ม ไม่แสดงชื่อผู้สอบ · เป็นหลักฐานประกอบการพิจารณา ไม่ใช่การตัดสินความเข้าใจหรือความตั้งใจของผู้สอบ · ข้อมูลจำลอง</div>`;
 
 /* ------------------------------------------------------------------ S7 overview */
@@ -261,7 +447,7 @@ function renderOverview(root = $('#s7')) {
 /* ------------------------------------------------------------------ S8 detail */
 const AOI_NAME = { stem: 'โจทย์', fig: 'ภาพ/ข้อความ', choices: 'ตัวเลือก' };
 function renderDetail(id, root = $('#s8')) {
-  const R = REPORT, it = R.items.find(i => i.id === id), q = QUIZ[id - 1];
+  const R = REPORT, it = R.items.find(i => i.id === id), q = { ...DEFAULT_QUIZ[id - 1], topic: (QUIZ[id - 1] || DEFAULT_QUIZ[id - 1]).topic };
   const seg = R.items.map(i => `<button class="${i.id === id ? 'on' : ''}" data-item="${i.id}">ข้อ ${i.id}</button>`).join('');
   const legend = `<div class="legend"><span><i style="width:10px;height:10px;border-radius:3px;background:#0071E3;display:inline-block"></i>ตอบถูก</span><span><i style="width:10px;height:10px;border-radius:3px;background:#FF9F0A;display:inline-block"></i>ตอบผิด</span></div>`;
   const sub = it.split ? `ตอบถูก ${it.correct} จาก ${R.n} คน · ข้อมูลการมองใช้ได้ ${it.usable} คน (ตอบถูก ${it.split[0]} · ตอบผิด ${it.split[1]}) · ข้อมูลจำลอง`
@@ -340,20 +526,39 @@ function toast(icon, text) {
   const t = $('#toast'); t.innerHTML = `<span style="color:#0071E3">${icon}</span>${text}`; t.classList.add('on');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200);
 }
+const TEACHER = ['s9', 's7', 's8'], EXAMINEE = ['s1', 's2', 's3', 's4', 's5', 's6'];
 function go(id) {
+  if (!$$('.screen').some(s => s.id === id)) id = 's0';
   clearTimers();
   state.screen = id;
+  state.role = TEACHER.includes(id) ? 'teacher' : EXAMINEE.includes(id) ? 'examinee' : null;
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
-  if (id === 's1') syncConsent();
+  if (id === 's1') { syncConsent(); $('#nQ').textContent = `ทำข้อสอบ ${QUIZ.length} ข้อ`; $('#examName').textContent = META.title; }
   if (id === 's2') { resetCamera(); state.timers.push(setTimeout(passCamera, 2600)); }
   if (id === 's3') { calIdx = 0; calPaused = false; $('#calPause').classList.remove('on'); runCal(); }
   if (id === 's4') requestAnimationFrame(plotGrid);
-  if (id === 's5') renderQuiz(state.q, state.answers);
+  if (id === 's5') { state.q = Math.min(state.q, QUIZ.length); renderQuiz(state.q, state.answers); }
   if (id === 's6') renderReview(state.answers);
   if (id === 's7') renderOverview();
   if (id === 's8') renderDetail(state.item);
-  $$('#dock [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === id));
+  if (id === 's9') { if (!state.dirty || !state.draft) { state.draft = clone(QUIZ); state.meta = clone(META); state.adv = false; } renderEditor(); }
+  renderDock();
   if (!EXPORT) history.replaceState(null, '', '#' + id);
+}
+
+function renderDock() {
+  if (EXPORT) return;
+  const ex = [['s1', 'S1 ยินยอม'], ['s2', 'S2 กล้อง'], ['s3', 'S3 สอบเทียบ'], ['s4', 'S4 ความแม่นยำ'], ['s5', 'S5 ข้อสอบ'], ['s6', 'S6 ตรวจทาน']];
+  const te = [['s9', 'S9 ออกแบบข้อสอบ'], ['s7', 'S7 ภาพรวม'], ['s8', 'S8 รายข้อ']];
+  const list = state.role === 'teacher' ? te : state.role === 'examinee' ? ex : [];
+  const who = state.role === 'teacher' ? 'ผู้สอน' : state.role === 'examinee' ? 'ผู้ทำแบบทดสอบ' : '';
+  $('#dock').innerHTML = `<button data-go="s0">S0 เลือกบทบาท</button>`
+    + (who ? `<span class="sep"></span><span class="dock-role">${who}</span>` : '')
+    + list.map(([k, t]) => `<button data-go="${k}">${t}</button>`).join('')
+    + '<span class="sep"></span>'
+    + (state.role === 'examinee' ? `<button class="aoi-t ${state.aoi ? 'on' : ''}" data-action="aoi">AOI</button>` : '')
+    + '<button data-action="reset">รีเซ็ต</button>';
+  $$('#dock [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === state.screen));
 }
 
 function downloadCSV() {
@@ -365,9 +570,13 @@ function downloadCSV() {
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-item], .tr.td'); if (!t || t.disabled) return;
+  const t = e.target.closest('button, [data-item], .tr.td, [data-role], [data-eq]'); if (!t || t.disabled) return;
+  if (t.matches('[data-role]')) { go(t.dataset.role === 'teacher' ? 's9' : 's1'); return; }
   if (t.matches('[data-check]')) { state.consent[+t.dataset.check] = !state.consent[+t.dataset.check]; syncConsent(); return; }
   if (t.hasAttribute('data-close')) { t.closest('.overlay').classList.remove('on'); if (t.closest('#calPause')) pauseCal(false); return; }
+  if (t.matches('[data-eq]')) { state.eq = +t.dataset.eq; state.adv = false; renderEditor({ reveal: true }); return; }
+  if (t.matches('[data-key]')) { curQ().key = t.dataset.key; markDirty(); renderEditor(); return; }
+  if (t.matches('[data-kaoi]')) { const q = curQ(), k = t.dataset.kaoi; q.keyAoi = { ...(q.keyAoi || {}) }; q.keyAoi[k] = q.keyAoi[k] === false; markDirty(); renderEditor(); return; }
   if (t.matches('[data-q]')) { state.q = +t.dataset.q; go('s5'); return; }
   if (t.matches('[data-choice]')) { state.answers[state.q] = t.dataset.choice; renderQuiz(state.q, state.answers); return; }
   if (t.matches('[data-item]')) { state.item = +t.dataset.item; go('s8'); return; }
@@ -382,9 +591,47 @@ document.addEventListener('click', e => {
   if (a === 'csv') downloadCSV();
   if (a === 'quality') toast(ic('info', 18), 'หน้าคุณภาพข้อมูลอยู่นอกขอบเขตต้นแบบ 0.1');
   if (a === 'aoi') { state.aoi = !state.aoi; t.classList.toggle('on', state.aoi); $('#s5').classList.toggle('show-aoi', state.aoi); toast(ic('eye', 18), state.aoi ? 'แสดงกรอบ AOI (มุมมองนักวิจัย — ผู้สอบไม่เห็น)' : 'ซ่อนกรอบ AOI'); }
-  if (a === 'reset') { state.answers = {}; state.q = 1; state.consent = [false, false]; go('s1'); }
+  if (a === 'reset') { state.answers = {}; state.q = 1; state.consent = [false, false]; state.draft = null; state.meta = null; state.dirty = false; go('s0'); }
+  // ---- S9 editor
+  if (a === 'add-q') { state.draft.push({ id: state.draft.length + 1, topic: '', key: 'A', stem: '', choices: ['', '', '', ''], note: null }); state.eq = state.draft.length; state.adv = false; markDirty(); renderEditor({ reveal: true }); $('#s9 [data-f="stem"]').focus({ preventScroll: true }); }
+  if (a === 'dup-q') { const c = clone(curQ()); state.draft.splice(state.eq, 0, c); renumber(); state.eq++; markDirty(); renderEditor({ reveal: true }); toast(ic('copy', 18), `ทำสำเนาเป็นข้อ ${state.eq} แล้ว`); }
+  if (a === 'del-q' && state.draft.length > 1) { const n = state.eq; state.draft.splice(n - 1, 1); renumber(); state.eq = Math.min(n, state.draft.length); markDirty(); renderEditor({ reveal: true }); toast(ic('trash', 18), `ลบข้อ ${n} แล้ว · กดบันทึกเพื่อยืนยัน`); }
+  if (a === 'pick-img') $('#imgInput').click();
+  if (a === 'remove-img') { const q = curQ(); q.image = null; q.chart = null; markDirty(); renderEditor(); }
+  if (a === 'add-note') { const q = curQ(); q.note = q.note || { title: '', text: '' }; markDirty(); renderEditor({ reveal: true }); $('#s9 [data-f="noteText"]').focus({ preventScroll: true }); }
+  if (a === 'remove-note') { curQ().note = null; markDirty(); renderEditor(); }
+  if (a === 'aoi-panel') { state.adv = !state.adv; renderEditor({ reveal: true }); }
+  if (a === 'save') saveDraft();
+  if (a === 'try-q') { if (state.dirty && !saveDraft()) return; state.q = state.eq; go('s5'); toast(ic('eye', 18), `ตัวอย่างในมุมมองผู้สอบ · ข้อ ${state.q}`); }
+  if (a === 'restore' && confirm('คืนค่าข้อสอบตัวอย่าง 5 ข้อ? การแก้ไขทั้งหมดจะหายไป')) {
+    try { localStorage.removeItem(STORE); localStorage.removeItem(STORE_META); } catch (e) { /* ignore */ }
+    QUIZ.splice(0, QUIZ.length, ...clone(DEFAULT_QUIZ)); Object.assign(META, clone(DEFAULT_META));
+    state.draft = clone(QUIZ); state.meta = clone(META); state.eq = 1; state.dirty = false; state.answers = {};
+    renderEditor({ reveal: true }); toast(ic('check', 18, 3), 'คืนค่าข้อสอบตัวอย่างแล้ว');
+  }
 });
+document.addEventListener('input', e => {
+  const f = e.target.dataset && e.target.dataset.f; if (!f || state.screen !== 's9') return;
+  const v = e.target.value;
+  if (f === 'title' || f === 'desc') state.meta[f] = v;
+  else {
+    const q = curQ();
+    if (f === 'topic') q.topic = v;
+    if (f === 'stem') q.stem = v;
+    if (f === 'noteTitle' || f === 'noteText') { q.note = q.note || { title: '', text: '' }; q.note[f === 'noteTitle' ? 'title' : 'text'] = v; }
+    if (f === 'choice') q.choices[+e.target.dataset.i] = v;
+  }
+  if (e.target.tagName === 'TEXTAREA') autoGrow(e.target);
+  e.target.classList.remove('invalid'); const row = e.target.closest('.opt-row'); if (row) row.classList.remove('invalid');
+  markDirty(); updateSaveState();
+});
+// drag & drop an image anywhere on S9 → the selected question
+document.addEventListener('dragover', e => { if (state.screen !== 's9') return; e.preventDefault(); $$('#s9 [data-drop]').forEach(z => z.classList.add('drag')); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $$('#s9 [data-drop]').forEach(z => z.classList.remove('drag')); });
+document.addEventListener('drop', e => { if (state.screen !== 's9') return; e.preventDefault(); $$('#s9 [data-drop]').forEach(z => z.classList.remove('drag')); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) importImage(f); });
 document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-role], [data-eq]')) { e.preventDefault(); e.target.click(); return; }
+  if (e.target.matches && e.target.matches('input, textarea')) return;
   if (state.screen === 's3' && e.key === 'Escape') pauseCal(!calPaused);
   if (state.screen === 's5' && !$('#pauseOverlay.on')) {
     if (e.key === 'ArrowRight') $('[data-action="next"]').click();
@@ -408,11 +655,25 @@ function fit() {
 /* ------------------------------------------------------------------ static frames (export / Figma) */
 function staticFrames() {
   state.consent = [true, true]; syncConsent();
+  $('#nQ').textContent = `ทำข้อสอบ ${QUIZ.length} ข้อ`;
   drawCal(4, false);
   renderQuiz(+P.get('q') || 3, { 1: 'C', 2: 'A', 3: 'B' });
   renderReview({ 1: 'C', 2: 'A', 3: 'B', 4: 'D' });
   renderOverview();
   renderDetail(+P.get('item') || 3);
+  $('#examName').textContent = META.title;
+  state.screen = 's9'; state.draft = clone(QUIZ); state.meta = clone(META); state.eq = +P.get('eq') || 2; renderEditor();
+}
+// Figma capture can't read form-control values → swap inputs/textareas for look-alike divs
+function mirrorFields() {
+  $$('input.input, textarea.input').forEach(f => {
+    const d = document.createElement('div');
+    d.className = f.className + ' mirror' + (f.value ? '' : ' ph');
+    d.setAttribute('style', f.getAttribute('style') || '');
+    d.style.height = f.offsetHeight + 'px';              // keep the real box height (textarea rows)
+    d.textContent = f.value || f.placeholder;
+    f.replaceWith(d);
+  });
 }
 
 /* ------------------------------------------------------------------ DOM → Figma capture */
@@ -437,12 +698,12 @@ function gradient(bi) {
   const stops = parts.map((p, i) => { const c = rgba(p); const pm = p.match(/\)\s*([\d.]+)%/); return { c, pos: pm ? +pm[1] / 100 : i / (parts.length - 1) }; }).filter(s => s.c);
   return stops.length >= 2 ? { angle, stops } : null;
 }
-function radius(v, w, h) { if (v.endsWith('%')) return parseFloat(v) / 100 * Math.min(w, h); return Math.min(parseFloat(v) || 0, w / 2, h / 2); }
+function radius(v, w, h, sc = 1) { if (v.endsWith('%')) return parseFloat(v) / 100 * Math.min(w, h); return Math.min((parseFloat(v) || 0) * sc, w / 2, h / 2); }
 
 function captureScreen(sec) {
   const base = sec.getBoundingClientRect(), nodes = [];
   const R = r => ({ x: +(r.left - base.left).toFixed(2), y: +(r.top - base.top).toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2) });
-  function textOf(tn, cs, parent, op) {
+  function textOf(tn, cs, parent, op, sc) {
     const s = tn.textContent; if (!s.trim()) return;
     const rg = document.createRange(); const segs = []; let cur = null;
     for (let i = 0; i < s.length; i++) {
@@ -457,14 +718,15 @@ function captureScreen(sec) {
     for (const g of segs) {
       const t = g.t.replace(/\s+/g, ' ').trimEnd(); if (!t.trim()) continue;  // keep a leading space: x already starts at it
       nodes.push({ t: 'text', p: parent, x: +(g.l - base.left).toFixed(2), y: +(g.top - base.top).toFixed(2), w: +(g.r - g.l).toFixed(2), h: +(g.b - g.top).toFixed(2),
-        chars: t, fs: parseFloat(cs.fontSize), fw: parseInt(cs.fontWeight, 10) || 400, ls: parseFloat(cs.letterSpacing) || 0, c: col, o: op });
+        chars: t, fs: +(parseFloat(cs.fontSize) * sc).toFixed(2), fw: parseInt(cs.fontWeight, 10) || 400, ls: (parseFloat(cs.letterSpacing) || 0) * sc, c: col, o: op });
     }
   }
-  function walk(el, parent, op) {
+  function walk(el, parent, op, sc) {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') return;
     op *= parseFloat(cs.opacity); if (op < 0.01) return;
     const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0 && el.children.length === 0) return;
+    if (cs.transform && cs.transform !== 'none' && el.offsetWidth) sc *= r.width / el.offsetWidth;   // scaled previews
     const name = el.dataset.name || (typeof el.className === 'string' && el.className.split(' ')[0]) || el.tagName.toLowerCase();
     if (el.tagName.toLowerCase() === 'svg') {
       const cl = el.cloneNode(true); cl.removeAttribute('style'); cl.removeAttribute('class');
@@ -473,26 +735,27 @@ function captureScreen(sec) {
       nodes.push({ t: 'svg', p: parent, ...R(r), svg, name: 'icon', o: op }); return;
     }
     const bg = rgba(cs.backgroundColor), grad = gradient(cs.backgroundImage);
-    const sides = ['Top', 'Right', 'Bottom', 'Left'].map(s => ({ w: parseFloat(cs['border' + s + 'Width']) || 0, c: rgba(cs['border' + s + 'Color']), st: cs['border' + s + 'Style'] }));
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].map(s => ({ w: (parseFloat(cs['border' + s + 'Width']) || 0) * sc, c: rgba(cs['border' + s + 'Color']), st: cs['border' + s + 'Style'] }));
     const vis = sides.map(s => s.w > 0 && s.st !== 'none' && s.c && s.c.a > 0);
     const allB = vis.every(Boolean), onlyBottom = !vis[0] && !vis[1] && vis[2] && !vis[3];
-    const sh = shadows(cs.boxShadow), bf = cs.backdropFilter && cs.backdropFilter !== 'none' ? parseFloat((cs.backdropFilter.match(/blur\(([\d.]+)px/) || [])[1]) || 0 : 0;
-    const lb = cs.filter && cs.filter !== 'none' ? parseFloat((cs.filter.match(/blur\(([\d.]+)px/) || [])[1]) || 0 : 0;
-    const clip = cs.overflow === 'hidden';
+    const sh = shadows(cs.boxShadow).map(s => ({ ...s, x: s.x * sc, y: s.y * sc, blur: s.blur * sc, spread: s.spread * sc }));
+    const bf = (cs.backdropFilter && cs.backdropFilter !== 'none' ? parseFloat((cs.backdropFilter.match(/blur\(([\d.]+)px/) || [])[1]) || 0 : 0) * sc;
+    const lb = (cs.filter && cs.filter !== 'none' ? parseFloat((cs.filter.match(/blur\(([\d.]+)px/) || [])[1]) || 0 : 0) * sc;
+    const clip = cs.overflowX !== 'visible' || cs.overflowY !== 'visible';   // hidden / auto / scroll all clip
     let me = parent;
     if ((bg && bg.a > 0) || grad || allB || sh.length || bf || clip) {
       me = nodes.length;
       nodes.push({ t: 'box', p: parent, ...R(r), name, o: op, bg: bg && bg.a > 0 ? bg : null, grad, clip,
-        rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(v => radius(v, r.width, r.height)),
+        rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(v => radius(v, r.width, r.height, sc)),
         stroke: allB ? { w: sides[0].w, c: sides[0].c, dash: sides[0].st === 'dashed' } : null, sh, bf, lb });
     }
     if (onlyBottom) nodes.push({ t: 'box', p: parent, x: R(r).x, y: +(r.bottom - base.top - sides[2].w).toFixed(2), w: R(r).w, h: sides[2].w, name: 'divider', o: op, bg: sides[2].c, rad: [0, 0, 0, 0], sh: [] });
     for (const ch of el.childNodes) {
-      if (ch.nodeType === 3) textOf(ch, cs, me, op);
-      else if (ch.nodeType === 1) walk(ch, me, op);
+      if (ch.nodeType === 3) textOf(ch, cs, me, op, sc);
+      else if (ch.nodeType === 1) walk(ch, me, op, sc);
     }
   }
-  for (const ch of sec.children) walk(ch, -1, 1);
+  for (const ch of sec.children) walk(ch, -1, 1, 1);
   return { id: sec.id, name: sec.dataset.name, w: 1440, h: 900, bg: rgba(getComputedStyle(sec).backgroundColor), nodes };
 }
 function runCapture() {
@@ -512,13 +775,15 @@ function boot() {
     staticFrames();
     const only = P.get('screen');
     $$('.screen').forEach(s => s.classList.toggle('active', ALL || s.id === only));
-    requestAnimationFrame(() => { plotGrid(); if (CAPTURE) document.fonts.ready.then(() => requestAnimationFrame(runCapture)); });
+    $$('#s9 textarea.ta').forEach(autoGrow);                // textareas can only measure once visible
+    if (P.has('scroll')) revealActive(false);
+    requestAnimationFrame(() => { plotGrid(); if (CAPTURE) { mirrorFields(); document.fonts.ready.then(() => requestAnimationFrame(runCapture)); } });
     return;
   }
-  $('#dock').innerHTML = [['s1', 'S1 ยินยอม'], ['s2', 'S2 กล้อง'], ['s3', 'S3 สอบเทียบ'], ['s4', 'S4 ความแม่นยำ'], ['s5', 'S5 ข้อสอบ'], ['s6', 'S6 ตรวจทาน'], ['s7', 'S7 ภาพรวม'], ['s8', 'S8 รายข้อ']]
-    .map(([k, t]) => `<button data-go="${k}">${t}</button>`).join('') + '<span class="sep"></span><button class="aoi-t" data-action="aoi">AOI</button><button data-action="reset">รีเซ็ต</button>';
+  loadSaved();
+  $('#imgInput').addEventListener('change', e => { importImage(e.target.files[0]); e.target.value = ''; });
   fit(); addEventListener('resize', fit);
-  go((location.hash || '#s1').slice(1));
+  go((location.hash || '#s0').slice(1));
 }
 document.fonts.ready.then(boot);
 })();

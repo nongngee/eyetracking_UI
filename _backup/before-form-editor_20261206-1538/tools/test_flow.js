@@ -1,0 +1,94 @@
+// End-to-end click-through of the interactive prototype via Chrome DevTools Protocol (Node ≥ 22, Edge).
+// Usage: node tools/test_flow.js
+const { spawn } = require('child_process'); const path = require('path'); const fs = require('fs');
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const UI = path.resolve(__dirname, '..').replace(/\\/g, '/');
+const prof = path.join(__dirname, '.edge-cdp');
+fs.rmSync(prof, { recursive: true, force: true });
+const proc = spawn(EDGE, ['--headless', '--disable-gpu', '--remote-debugging-port=9333', `--user-data-dir=${prof}`, '--window-size=1600,1000', 'about:blank'], { stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  let ws; for (let i = 0; i < 40; i++) { try { const l = await (await fetch('http://127.0.0.1:9333/json/list')).json(); const p = l.find(x => x.type === 'page'); if (p) { ws = new WebSocket(p.webSocketDebuggerUrl); break; } } catch {} await sleep(250); }
+  await new Promise(r => ws.onopen = r);
+  let id = 0; const pend = {}; const errors = [];
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pend[d.id]) { pend[d.id](d); delete pend[d.id]; }
+    if (d.method === 'Runtime.exceptionThrown') { const x = d.params.exceptionDetails; errors.push(x.text + ' ' + ((x.exception || {}).description || '')); } };
+  const send = (method, params = {}) => new Promise(r => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const click = sel => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error(${JSON.stringify('missing ' + sel)}); e.click(); return true; })()`);
+  const type = (sel, v) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const screen = () => ev(`document.querySelector('.screen.active').id`);
+  const results = []; const check = (name, ok) => { results.push([ok ? 'PASS' : 'FAIL', name]); };
+  await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
+  await send('Page.navigate', { url: `file:///${UI}/index.html` }); await sleep(1500);
+
+  // ---------------- S0 role select
+  check('starts on S0 role select with 2 role cards', await screen() === 's0' && await ev(`document.querySelectorAll('[data-role]').length`) === 2);
+
+  // ---------------- examinee flow
+  await click('[data-role="examinee"]'); await sleep(200);
+  check('examinee → S1, dock shows only examinee screens', await screen() === 's1' && await ev(`!!document.querySelector('#dock [data-go="s5"]') && !document.querySelector('#dock [data-go="s9"]')`));
+  check('consent button disabled before ticking', await ev(`document.querySelector('#consentGo').disabled`));
+  await click('[data-check="0"]'); await click('[data-check="1"]');
+  await click('#consentGo'); await sleep(300);
+  check('S2 shown, start-calibration disabled', await screen() === 's2' && await ev(`document.querySelector('#calGo').disabled`));
+  await sleep(2900);
+  check('S2 distance check passes → button enabled', !(await ev(`document.querySelector('#calGo').disabled`)));
+  await click('#calGo'); await sleep(1250 * 9 + 1300);
+  check('S3 auto-advances to S4 after 9 points', await screen() === 's4');
+  await click('#s4 [data-go="s5"]'); await sleep(300);
+  check('S5 Q1 shows the notice as a TEXT block', await ev(`document.querySelector('.qcount').textContent`) === 'ข้อ 1 จาก 5' && await ev(`document.querySelector('#s5 .info').innerText.includes('LIBRARY NOTICE')`));
+  for (const L of ['C', 'A', 'B', 'D']) { await click(`[data-choice="${L}"]`); await click('[data-action="next"]'); }
+  await click('[data-action="next"]'); await sleep(300);
+  check('S6 flags question 5 as unanswered', await screen() === 's6' && await ev(`document.querySelectorAll('.rv.miss').length`) === 1);
+  await click('[data-action="submit"]');
+  check('submit dialog offers "back to role select"', await ev(`!!document.querySelector('#doneOverlay.on [data-go="s0"]')`));
+  await click('#doneOverlay [data-go="s0"]'); await sleep(200);
+  check('back on S0', await screen() === 's0');
+
+  // ---------------- teacher: exam editor
+  await click('[data-role="teacher"]'); await sleep(300);
+  check('teacher → S9 editor with 5 questions', await screen() === 's9' && await ev(`document.querySelectorAll('#eqList [data-eq]').length`) === 5);
+  check('dock shows only teacher screens', await ev(`!!document.querySelector('#dock [data-go="s9"]') && !document.querySelector('#dock [data-go="s5"]')`));
+  await click('#eqList [data-eq="2"]');
+  await type('#s9 [data-f="noteText"]', 'Hint: “submit” is a formal verb.');
+  check('typing a note → unsaved chip + live preview', await ev(`document.querySelector('#saveState').innerText.includes('ยังไม่บันทึก')`) && await ev(`document.querySelector('#miniStage .info').innerText.includes('formal verb')`));
+  check('note adds a "ข้อความประกอบ" key-area row', await ev(`document.querySelector('#aoiList').innerText.includes('ข้อความประกอบ')`));
+  const doc = await send('DOM.getDocument', {}); const q = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#imgInput' });
+  await send('DOM.setFileInputFiles', { nodeId: q.result.nodeId, files: [path.join(UI, 'screens', 'S3.png')] }); await sleep(1500);
+  check('imported image shows in field + preview', await ev(`!!document.querySelector('#s9 .imgzone .thumb img') && !!document.querySelector('#miniStage .imgbox img')`));
+  check('image file name shown', await ev(`document.querySelector('#s9 .imgzone').innerText.includes('S3.png')`));
+  await click('#s9 [data-kaoi="note"]');
+  check('key-area switch off → preview AOI greyed', await ev(`!document.querySelector('[data-kaoi="note"]').classList.contains('on') && !!document.querySelector('#miniStage .info .aoi.off')`));
+  await click('#s9 [data-key="B"]');
+  check('answer key set to B', await ev(`document.querySelector('#s9 .cin.on [data-key]').dataset.key`) === 'B');
+  await click('[data-action="save"]'); await sleep(200);
+  check('save → "บันทึกแล้ว" + stored in localStorage', await ev(`document.querySelector('#saveState').innerText.includes('บันทึกแล้ว')`) && await ev(`JSON.parse(localStorage.getItem('examgaze.quiz.v1'))[1].image.name`) === 'S3.png');
+  await click('[data-action="add-q"]');
+  check('add question → 6 in list', await ev(`document.querySelectorAll('#eqList [data-eq]').length`) === 6);
+  await click('[data-action="save"]'); await sleep(200);
+  check('blank question blocks save + highlights 5 fields', await ev(`document.querySelectorAll('#s9 .invalid').length`) === 5 && await ev(`document.querySelector('#saveState').innerText.includes('ยังไม่บันทึก')`));
+  await click('[data-action="del-q"]'); await click('[data-action="save"]'); await sleep(200);
+  check('delete blank question → 5, saved', await ev(`document.querySelectorAll('#eqList [data-eq]').length`) === 5 && await ev(`document.querySelector('#saveState').innerText.includes('บันทึกแล้ว')`));
+  await click('#eqList [data-eq="2"]'); await click('[data-action="try-q"]'); await sleep(300);
+  check('"ทดลองทำข้อนี้" → S5 Q2 with imported image + note', await screen() === 's5' && await ev(`document.querySelector('.qcount').textContent`) === 'ข้อ 2 จาก 5'
+    && await ev(`!!document.querySelector('#s5 .imgbox img') && document.querySelector('#s5 .info').innerText.includes('formal verb')`));
+  await send('Page.reload', {}); await sleep(1500);
+  await click('#dock [data-go="s0"]'); await click('[data-role="teacher"]'); await sleep(200); await click('#eqList [data-eq="2"]');
+  check('edits persist after reload', await ev(`!!document.querySelector('#s9 .imgzone .thumb img')`));
+  await click('.side [data-go="s7"]'); await sleep(200);
+  check('S7 overview with 5 rows', await screen() === 's7' && await ev(`document.querySelectorAll('.tr.td').length`) === 5);
+  await click('.tr.td[data-item="4"]'); await sleep(200);
+  check('S8 item 4 insufficient-data state', await screen() === 's8' && await ev(`document.body.innerText.includes('ข้อมูลการมองไม่เพียงพอ') && !document.querySelector('.aoimap')`));
+  await click('.seg [data-item="3"]'); await sleep(200);
+  check('S8 segmented control → item 3 detail', await ev(`document.querySelector('#s8 .h1').textContent.startsWith('ข้อ 3')`) && await ev(`!!document.querySelector('.aoimap')`));
+  await click('.side [data-go="s0"]');
+  check('sidebar "เปลี่ยนบทบาท" → S0', await screen() === 's0');
+  check('no JS exceptions', errors.length === 0);
+  if (errors.length) console.log(errors.join('\n'));
+
+  results.forEach(r => console.log(r.join('  ')));
+  const fails = results.filter(r => r[0] === 'FAIL').length;
+  console.log(`\n${results.length - fails}/${results.length} passed`);
+  ws.close(); proc.kill(); await sleep(600); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); proc.kill(); process.exit(2); });

@@ -1,32 +1,39 @@
-/* Mock data — ตัวเลขทั้งหมดเป็นข้อมูลจำลองเพื่อแสดงการจัดวาง ไม่ใช่ผลการทดลอง */
+/* Mock data — ตัวเลขทั้งหมดเป็นข้อมูลจำลองเพื่อแสดงการจัดวาง ไม่ใช่ผลการทดลอง
+   รูปแบบข้อสอบ (ผู้สอนแก้ไขได้ในหน้า S9 ออกแบบข้อสอบ):
+     stem    โจทย์ — ใช้ **ข้อความ** เพื่อทำตัวหนา, ขึ้นบรรทัดใหม่ด้วย \n
+     image   รูปที่ผู้สอนนำเข้า { src, name, w, h } (ไม่บังคับ)
+     chart   กราฟตัวอย่างที่ระบบวาดให้ (ไม่บังคับ, ถูกแทนที่เมื่อนำเข้ารูป)
+     note    ข้อความประกอบ / คำอธิบายเพิ่มเติม { title, text } (ไม่บังคับ)
+     keyAoi  ส่วนสำคัญที่ใช้วัดความครอบคลุม { stem, fig, note, choices } — ค่าเริ่มต้นคือเปิดทุกส่วน */
 window.QUIZ = [
   {
     id: 1, topic: 'การอ่านประกาศ', key: 'C',
-    stem: 'Read the notice. What time does the library close on <b>Saturdays</b>?',
-    passage: { title: 'LIBRARY NOTICE', text: 'From 1 June, the library will open at 8:00 and close at 20:00 on weekdays. On Saturdays, it will close at 16:00. The library is closed on Sundays and public holidays.' },
+    stem: 'Read the notice. What time does the library close on **Saturdays**?',
+    note: { title: 'LIBRARY NOTICE', text: 'From 1 June, the library will open at 8:00 and close at 20:00 on weekdays. On Saturdays, it will close at 16:00. The library is closed on Sundays and public holidays.' },
     choices: ['8:00', '12:00', '16:00', '20:00']
   },
   {
     id: 2, topic: 'ความหมายของคำศัพท์', key: 'A',
-    stem: '“The new students were asked to <b>submit</b> their assignments before the deadline.”<br>The word “submit” is closest in meaning to …',
+    stem: '“The new students were asked to **submit** their assignments before the deadline.”\nThe word “submit” is closest in meaning to …',
     choices: ['hand in', 'write down', 'look up', 'give up']
   },
   {
     id: 3, topic: 'การอ่านค่าจากกราฟ', key: 'B',
-    stem: 'The bar chart shows the number of visitors to a university library from January to June. In which month did the library have the <b>most</b> visitors?',
+    stem: 'The bar chart shows the number of visitors to a university library from January to June. In which month did the library have the **most** visitors?',
     chart: { title: 'Library visitors, January–June', type: 'v', max: 1400, ticks: [0, 400, 800, 1200],
       data: [['ม.ค.', 820], ['ก.พ.', 760], ['มี.ค.', 1220], ['เม.ย.', 1080], ['พ.ค.', 690], ['มิ.ย.', 530]] },
+    note: { title: '', text: 'Note: The numbers are rounded to the nearest ten.' },
     choices: ['January', 'March', 'April', 'June']
   },
   {
     id: 4, topic: 'การอ่านอีเมล', key: 'D',
     stem: 'Read the email. Why does Mia want to change the meeting?',
-    passage: { title: 'From: Mia · To: Dan', text: 'Hi Dan, I’m sorry, but I can’t make it to our meeting on Tuesday morning. I have a dentist appointment that I booked weeks ago. Could we move it to Thursday afternoon? Thanks, Mia' },
+    note: { title: 'From: Mia · To: Dan', text: 'Hi Dan, I’m sorry, but I can’t make it to our meeting on Tuesday morning. I have a dentist appointment that I booked weeks ago. Could we move it to Thursday afternoon? Thanks, Mia' },
     choices: ['She is on holiday.', 'She has a class.', 'The meeting room is busy.', 'She has an appointment.']
   },
   {
     id: 5, topic: 'การอ่านแผนภูมิ', key: 'A',
-    stem: 'The graph shows how 200 students travel to campus. Which is the <b>second</b> most common way?',
+    stem: 'The graph shows how 200 students travel to campus. Which is the **second** most common way?',
     chart: { title: 'How students travel to campus (n = 200)', type: 'h', max: 100,
       data: [['Motorbike', 90], ['Bus', 50], ['Walking', 36], ['Bicycle', 24]] },
     choices: ['Bus', 'Walking', 'Motorbike', 'Bicycle']

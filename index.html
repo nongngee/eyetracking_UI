@@ -10,12 +10,49 @@
 <div id="viewport">
 <div id="stage">
 
+<!-- ======================================================= S0 เลือกบทบาท -->
+<section class="screen" id="s0" data-name="S0 เลือกบทบาท">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <div class="role-head" data-name="Heading">
+    <span class="logo" style="width:60px;height:60px;border-radius:18px" data-ic="eye" data-sz="32"></span>
+    <h1 class="h1" style="margin-top:22px">ระบบวิเคราะห์การอ่านข้อสอบ</h1>
+    <p class="lead" style="margin-top:8px">เลือกบทบาทเพื่อเริ่มใช้งานต้นแบบ</p>
+  </div>
+  <div class="roles">
+    <div class="rolecard glass" data-role="teacher" role="button" tabindex="0" data-name="Role · ผู้สอน">
+      <span class="ricon indigo" data-ic="teacher" data-sz="32"></span>
+      <div class="h2" style="margin-top:24px">ผู้สอน</div>
+      <div class="small" style="margin-top:6px">ออกแบบข้อสอบ และดูรายงานพฤติกรรมการอ่านรายข้อ</div>
+      <ul class="list rl">
+        <li><span data-ic="check" data-sz="16" data-sw="2.6" style="color:#4F46E5"></span>เขียนโจทย์ นำเข้ารูป และเพิ่มคำอธิบาย</li>
+        <li><span data-ic="check" data-sz="16" data-sw="2.6" style="color:#4F46E5"></span>กำหนดส่วนสำคัญที่ใช้วัดความครอบคลุม</li>
+        <li><span data-ic="check" data-sz="16" data-sw="2.6" style="color:#4F46E5"></span>ดูรายงานรายข้อร่วมกับคำตอบถูก–ผิด</li>
+      </ul>
+      <div class="spacer"></div>
+      <span class="rgo">เข้าสู่มุมมองผู้สอน<span data-ic="arrowR" data-sz="18" data-sw="2.4"></span></span>
+    </div>
+    <div class="rolecard glass" data-role="examinee" role="button" tabindex="0" data-name="Role · ผู้ทำแบบทดสอบ">
+      <span class="ricon blue" data-ic="student" data-sz="32"></span>
+      <div class="h2" style="margin-top:24px">ผู้ทำแบบทดสอบ</div>
+      <div class="small" style="margin-top:6px">ทำแบบทดสอบบนคอมพิวเตอร์ พร้อมการประมาณทิศทางการมองผ่านเว็บแคม</div>
+      <ul class="list rl">
+        <li><span data-ic="check" data-sz="16" data-sw="2.6" style="color:#0071E3"></span>ยินยอมและตรวจความพร้อมของกล้อง</li>
+        <li><span data-ic="check" data-sz="16" data-sw="2.6" style="color:#0071E3"></span>สอบเทียบการมอง 9 จุด</li>
+        <li><span data-ic="check" data-sz="16" data-sw="2.6" style="color:#0071E3"></span>ทำข้อสอบทีละข้อ แล้วตรวจทานก่อนส่ง</li>
+      </ul>
+      <div class="spacer"></div>
+      <span class="rgo">เริ่มทำแบบทดสอบ<span data-ic="arrowR" data-sz="18" data-sw="2.4"></span></span>
+    </div>
+  </div>
+  <div class="role-foot tiny">ต้นแบบ 0.1 · ข้อมูลทั้งหมดเป็นข้อมูลจำลอง · การเลือกบทบาทใช้เพื่อสาธิตเท่านั้น</div>
+</section>
+
 <!-- ======================================================= S1 ข้อความยินยอม -->
 <section class="screen" id="s1" data-name="S1 ข้อความยินยอม">
   <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
   <header class="topbar glass" data-name="Top bar">
     <div class="brand"><span class="logo" data-ic="eye" data-sz="20"></span>ระบบวิเคราะห์การอ่านข้อสอบ</div>
-    <div class="topbar-right"><span class="chip">ชุดทดลอง <b>English Reading ชุดที่ 1</b></span></div>
+    <div class="topbar-right"><span class="chip">ชุดทดลอง <b id="examName">English Reading ชุดที่ 1</b></span></div>
   </header>
   <nav class="stepper" data-step="1"></nav>
 
@@ -53,7 +90,7 @@
       <div class="next" style="margin-top:0" data-name="Next steps">
         <div><span class="ticon gray" data-ic="eye" data-sz="17"></span><div><div class="k">ตรวจกล้อง</div><div class="tiny">ประมาณ 1 นาที</div></div></div>
         <div><span class="ticon gray" data-ic="grid" data-sz="17"></span><div><div class="k">สอบเทียบ 9 จุด</div><div class="tiny">ประมาณ 1 นาที</div></div></div>
-        <div><span class="ticon gray" data-ic="doc" data-sz="17"></span><div><div class="k">ทำข้อสอบ 5 ข้อ</div><div class="tiny">หน้าละ 1 ข้อ</div></div></div>
+        <div><span class="ticon gray" data-ic="doc" data-sz="17"></span><div><div class="k" id="nQ">ทำข้อสอบ 5 ข้อ</div><div class="tiny">หน้าละ 1 ข้อ</div></div></div>
       </div>
     </div>
 
@@ -209,6 +246,9 @@
 <!-- ======================================================= S6 ตรวจทาน (rendered by app.js) -->
 <section class="screen" id="s6" data-name="S6 ตรวจทานและส่งคำตอบ"></section>
 
+<!-- ======================================================= S9 ออกแบบข้อสอบ (rendered by app.js) -->
+<section class="screen" id="s9" data-name="S9 ออกแบบข้อสอบ (ผู้สอน)"></section>
+
 <!-- ======================================================= S7 ภาพรวมรายข้อ (rendered by app.js) -->
 <section class="screen" id="s7" data-name="S7 ภาพรวมรายข้อ (ผู้สอน)"></section>
 
@@ -220,6 +260,7 @@
 </div>
 
 <nav id="dock" aria-label="Prototype navigation"></nav>
+<input type="file" id="imgInput" accept="image/*" hidden>
 <script src="assets/data.js"></script>
 <script src="assets/app.js"></script>
 </body>
