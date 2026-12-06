@@ -1,0 +1,519 @@
+/* Exam Gaze UI prototype — apple-light preset
+   Modes:  index.html                → interactive prototype
+           ?export=1&screen=s5       → single static frame (1440×900) for screenshots
+           ?all=1                    → all 8 static frames stacked (print to PDF)
+           ?capture=1                → all frames + DOM capture → Figma JSON (base64 in #capout)  */
+(() => {
+'use strict';
+const P = new URLSearchParams(location.search);
+const CAPTURE = P.has('capture');
+const ALL = P.has('all') || CAPTURE;
+const EXPORT = P.has('export') || ALL;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const LETTERS = ['A', 'B', 'C', 'D'];
+
+/* ------------------------------------------------------------------ icons */
+const PATHS = {
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  slash: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.2"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+  alert: '<path d="M12 7v6M12 16.6v.2"/>',
+  chevL: '<path d="M15 5l-7 7 7 7"/>', chevR: '<path d="M9 5l7 7-7 7"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+  pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>',
+  camoff: '<path d="M3 3l18 18M10 6h3a3 3 0 0 1 3 3v1l5-3v10M16 16v-.5M14 18H6a3 3 0 0 1-3-3V9a3 3 0 0 1 2-2.8"/>',
+  arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+function ic(name, size = 20, sw = 2) {
+  if (name === 'dot-blue' || name === 'dot-gray') {
+    const c = name === 'dot-blue' ? '#0071E3' : '#AEAEB2';
+    return `<svg width="16" height="24" viewBox="0 0 16 24"><circle cx="8" cy="12" r="3.5" fill="${c}"/></svg>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${PATHS[name] || ''}</svg>`;
+}
+function hydrate(root = document) {
+  $$('[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic, +el.dataset.sz || 20, +el.dataset.sw || 2); });
+}
+
+/* ------------------------------------------------------------------ shared pieces */
+const STEPS = ['ยินยอม', 'ตรวจกล้อง', 'สอบเทียบ', 'ทำข้อสอบ', 'ส่งคำตอบ'];
+function stepper(cur) {
+  return STEPS.map((s, i) => {
+    const n = i + 1, cls = n < cur ? 'done' : n === cur ? 'current' : '';
+    const badge = n < cur ? ic('check', 13, 3.2) : n;
+    return `<div class="step ${cls}"><span class="n">${badge}</span>${s}</div>`;
+  }).join('');
+}
+const BLOBS = '<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>';
+const BRAND = '<div class="brand"><span class="logo">' + ic('eye', 20) + '</span>ระบบวิเคราะห์การอ่านข้อสอบ</div>';
+
+/* ------------------------------------------------------------------ state */
+const state = { screen: 's1', q: 1, answers: {}, consent: [false, false], aoi: false, item: 3, timers: [] };
+function clearTimers() { state.timers.forEach(clearTimeout); state.timers = []; }
+
+/* ------------------------------------------------------------------ S1 consent */
+function syncConsent() {
+  $$('#s1 .check').forEach((b, i) => b.classList.toggle('on', state.consent[i]));
+  const ok = state.consent.every(Boolean), go = $('#consentGo');
+  go.disabled = !ok; go.classList.toggle('is-disabled', !ok);
+}
+
+/* ------------------------------------------------------------------ S2 camera */
+function resetCamera() {
+  const ck = $('#ckDist');
+  ck.className = 'ck warn';
+  ck.innerHTML = `<span class="ic">${ic('alert', 16, 2.6)}</span><div><div>ระยะห่างจากจอ</div><div class="hint">ขยับเข้าใกล้จออีกเล็กน้อย</div></div><span class="state">ปรับ</span>`;
+  const b = $('#calGo'); b.disabled = true; b.classList.add('is-disabled'); b.textContent = 'รอให้ผ่านครบทุกข้อ';
+}
+function passCamera() {
+  const ck = $('#ckDist');
+  ck.className = 'ck ok';
+  ck.innerHTML = `<span class="ic">${ic('check', 16, 2.6)}</span>ระยะห่างจากจอ<span class="state">ผ่าน</span>`;
+  const b = $('#calGo'); b.disabled = false; b.classList.remove('is-disabled'); b.textContent = 'เริ่มสอบเทียบ';
+}
+
+/* ------------------------------------------------------------------ S3 calibration */
+const CAL_PTS = [[96, 150], [720, 150], [1344, 150], [96, 460], [720, 460], [1344, 460], [96, 770], [720, 770], [1344, 770]];
+let calIdx = 4, calPaused = false;
+function drawCal(idx, pulse) {
+  $('#calDots').innerHTML = CAL_PTS.map(([x, y], i) =>
+    `<div class="cdot ${i < idx ? 'done' : i === idx ? 'cur' + (pulse ? ' pulse' : '') : ''}" style="left:${x}px;top:${y}px">${i === idx ? '<i style="position:absolute;left:10px;top:10px;width:10px;height:10px;border-radius:50%;background:#fff"></i>' : ''}</div>`).join('');
+  const shown = Math.min(idx + 1, 9);
+  $('#calLabel').textContent = `จุดที่ ${shown} จาก 9`;
+  $('#calBar').style.width = (Math.min(idx, 9) / 9 * 100).toFixed(1) + '%';
+}
+function runCal() {
+  clearTimers();
+  if (calPaused) return;
+  drawCal(calIdx, true);
+  state.timers.push(setTimeout(() => {
+    calIdx++;
+    if (calIdx >= 9) { drawCal(9, false); toast(ic('check', 18, 3), 'สอบเทียบครบ 9 จุดแล้ว'); state.timers.push(setTimeout(() => go('s4'), 700)); }
+    else runCal();
+  }, 1250));
+}
+function pauseCal(on) {
+  calPaused = on; $('#calPause').classList.toggle('on', on);
+  if (on) clearTimers(); else runCal();
+}
+
+/* ------------------------------------------------------------------ S5 quiz */
+function chartHTML(c) {
+  if (c.type === 'v') {
+    const grid = c.ticks.map(t => `<div class="gl" style="bottom:${t / c.max * 100}%"><span>${t.toLocaleString('en-US')}</span></div>`).join('');
+    const bars = c.data.map(([l, v]) => `<div class="bcol"><div class="bar" style="height:${v / c.max * 100}%"></div></div>`).join('');
+    const xl = c.data.map(([l]) => `<span>${l}</span>`).join('');
+    return `<div class="vchart"><div class="plotarea">${grid}<div class="bars">${bars}</div></div><div class="xlabels">${xl}</div></div>`;
+  }
+  return `<div class="hchart">${c.data.map(([l, v]) => `<div class="hrow"><span class="hl">${l}</span><div class="htrack"><div class="hbar" style="width:${v / c.max * 100}%"></div></div><span class="hv num">${v}</span></div>`).join('')}</div>`;
+}
+function renderQuiz(qn, answers, root = $('#s5')) {
+  const q = QUIZ[qn - 1];
+  const hasFig = !!(q.chart || q.passage);
+  const nav = QUIZ.map(x => `<button class="qn ${x.id === qn ? 'current' : answers[x.id] ? 'answered' : ''}" data-q="${x.id}" aria-label="ข้อ ${x.id}">${x.id}</button>`).join('');
+  const fig = q.chart
+    ? `<div class="figure glass" data-name="Figure"><div class="aoi"><span>FIGURE</span></div><div class="ft">${q.chart.title}</div>${chartHTML(q.chart)}</div>`
+    : q.passage ? `<div class="figure glass" data-name="Passage" style="flex:none"><div class="aoi"><span>PASSAGE</span></div><div class="passage"><span class="ptitle">${q.passage.title}</span>${q.passage.text}</div></div>` : '';
+  const choices = q.choices.map((c, i) => {
+    const L = LETTERS[i], sel = answers[qn] === L;
+    return `<button class="choice glass ${sel ? 'sel' : ''}" data-choice="${L}"><span class="letter">${L}</span>${c}<span class="chk">${ic('check', 22, 2.6)}</span></button>`;
+  }).join('');
+  const last = qn === QUIZ.length;
+  root.innerHTML = `${BLOBS}
+  <header class="qbar glass" data-name="Quiz bar">
+    <div class="row"><span class="qcount">ข้อ ${qn} จาก ${QUIZ.length}</span><div class="qnav">${nav}</div></div>
+    <div class="row gap12"><span class="chip ok"><span class="dot"></span>กล้องทำงาน</span>
+      <button class="btn secondary sm" data-action="pause">${ic('pause', 16)}พักการเก็บข้อมูล</button></div>
+  </header>
+  <main class="qmain">
+    <div class="qleft">
+      <div class="stem glass" data-name="Stem" style="${hasFig ? '' : 'flex:1'}"><div class="aoi"><span>STEM</span></div>
+        <div class="tag">คำถาม</div><p>${q.stem}</p></div>
+      ${fig}
+    </div>
+    <div class="qright" data-name="Choices"><div class="aoi"><span>CHOICES</span></div>${choices}</div>
+  </main>
+  <footer class="qfoot glass" data-name="Navigation bar">
+    <button class="btn secondary" data-action="prev" ${qn === 1 ? 'disabled' : ''}>${ic('chevL', 18, 2.4)}ย้อนกลับ</button>
+    <span class="hint">เปลี่ยนคำตอบได้จนกว่าจะส่งแบบทดสอบ</span>
+    <button class="btn primary" data-action="next">${last ? 'ตรวจทานคำตอบ' : 'ข้อถัดไป'}${ic('chevR', 18, 2.4)}</button>
+  </footer>
+  <div class="overlay" id="pauseOverlay"><div class="modal">
+    <div class="bigicon" style="background:rgba(255,159,10,.15);color:#B25000">${ic('pause', 30)}</div>
+    <div class="h2">พักการเก็บข้อมูลอยู่</div>
+    <p class="lead" style="margin-top:10px">ช่วงพักจะไม่ถูกนำไปวิเคราะห์ เมื่อพร้อมแล้วกดทำต่อเพื่อกลับไปที่ข้อ ${qn}</p>
+    <button class="btn primary" style="margin-top:28px" data-close>ทำข้อสอบต่อ</button></div></div>`;
+  root.classList.toggle('show-aoi', state.aoi);
+}
+
+/* ------------------------------------------------------------------ S6 review */
+function arc(f, cx = 66, cy = 66, r = 56) {
+  if (f >= 1) return `M${cx} ${cy - r}A${r} ${r} 0 1 1 ${cx - .01} ${cy - r}`;
+  const a = f * 2 * Math.PI, x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+  return `M${cx} ${cy - r}A${r} ${r} 0 ${f > .5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}`;
+}
+function renderReview(answers, root = $('#s6')) {
+  const done = QUIZ.filter(q => answers[q.id]).length, miss = QUIZ.length - done;
+  const rows = QUIZ.map(q => {
+    const a = answers[q.id];
+    return a
+      ? `<button class="rv" data-q="${q.id}"><span class="q">ข้อ ${q.id}</span><span class="a">ตอบแล้ว <span class="lt">${a}</span> <b>${q.choices[LETTERS.indexOf(a)]}</b></span><span class="link row gap8">แก้ไข${ic('chevR', 16, 2.4)}</span></button>`
+      : `<button class="rv miss" data-q="${q.id}"><span class="q">ข้อ ${q.id}</span><span class="a row gap8">${ic('alert', 16, 2.8)}ยังไม่ได้ตอบ</span><span class="link row gap8">ไปที่ข้อ ${q.id}${ic('arrowR', 16, 2.4)}</span></button>`;
+  }).join('');
+  root.innerHTML = `${BLOBS}
+  <header class="topbar glass" data-name="Top bar">${BRAND}<div class="topbar-right"><span class="chip ok"><span class="dot"></span>กล้องทำงาน</span></div></header>
+  <nav class="stepper">${stepper(5)}</nav>
+  <main class="content">
+    <div class="card glass grow col" data-name="Review card">
+      <div class="eyebrow">ขั้นที่ 5 จาก 5</div>
+      <h2 class="h2">ตรวจทานก่อนส่ง</h2>
+      <p class="small" style="margin-top:6px;margin-bottom:24px">กดที่ข้อเพื่อกลับไปแก้ไขคำตอบ</p>
+      ${rows}
+    </div>
+    <div class="card glass col" style="width:440px" data-name="Submit card">
+      <div class="h3">ส่งแบบทดสอบ</div>
+      <div class="row gap24" style="margin-top:20px">
+        <div class="ring"><svg width="132" height="132" viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="rgba(118,118,128,.16)" stroke-width="12"/><path d="${arc(done / QUIZ.length)}" fill="none" stroke="#0071E3" stroke-width="12" stroke-linecap="round"/></svg>
+          <div class="lbl"><div><div style="font-size:30px;font-weight:600;letter-spacing:-.02em">${done}/${QUIZ.length}</div><div class="tiny">ข้อ</div></div></div></div>
+        <div class="col gap8"><div style="font-size:20px;font-weight:600">ตอบแล้ว ${done} จาก ${QUIZ.length} ข้อ</div>
+          ${miss ? `<span class="badge warn" style="align-self:flex-start">${ic('alert', 14, 3)}ยังไม่ได้ตอบ ${miss} ข้อ</span>` : `<span class="badge ok" style="align-self:flex-start">${ic('check', 14, 3)}ตอบครบทุกข้อ</span>`}</div>
+      </div>
+      <div class="notice" style="margin-top:28px"><span style="color:#0071E3;margin-top:1px">${ic('lock', 20)}</span><div>หลังส่ง ระบบจะ<b>ปิดกล้องทันที</b> และใช้ข้อมูลการมองของคุณเป็นผลรวมระดับรายข้อเท่านั้น ผู้สอนจะไม่เห็นชื่อของคุณ</div></div>
+      <div class="spacer"></div>
+      <button class="btn primary block" data-action="submit">${ic('send', 18, 2.2)}ส่งแบบทดสอบ</button>
+      <button class="btn secondary block" style="margin-top:12px" data-action="back-quiz">กลับไปทำต่อ</button>
+    </div>
+  </main>
+  <div class="overlay" id="doneOverlay"><div class="modal">
+    <div class="bigicon" style="background:rgba(52,199,89,.14);color:#248A3D">${ic('check', 36, 3)}</div>
+    <div class="h2">ส่งแบบทดสอบแล้ว</div>
+    <p class="lead" style="margin-top:10px">ระบบปิดกล้องเรียบร้อย ขอบคุณที่เข้าร่วมการทดลอง</p>
+    <div class="chip" style="margin-top:18px">${ic('camoff', 16)}กล้องปิดแล้ว</div>
+    <div class="row gap12" style="justify-content:center;margin-top:28px"><button class="btn secondary" data-close>ปิด</button><button class="btn primary" data-go="s7">ดูมุมมองผู้สอน (สาธิต)</button></div>
+  </div></div>`;
+}
+
+/* ------------------------------------------------------------------ teacher shell */
+function teacherShell(active, body) {
+  const nav = [['s7', 'grid', 'ภาพรวมรายข้อ'], ['s8', 'doc', 'รายละเอียดรายข้อ'], ['quality', 'pulse', 'คุณภาพข้อมูล'], ['csv', 'download', 'ส่งออกข้อมูล (CSV)']]
+    .map(([k, i, t]) => `<button class="nav ${k === active ? 'on' : ''}" ${k.startsWith('s') ? `data-go="${k}"` : `data-action="${k}"`}>${ic(i, 18)}${t}</button>`).join('');
+  return `${BLOBS}
+  <header class="topbar glass" data-name="Top bar">${BRAND}<div class="topbar-right"><span class="chip">${ic('users', 16)}ผู้สอน</span><span class="avatar">อ</span></div></header>
+  <aside class="side glass col" data-name="Sidebar">
+    <div class="sec">แบบทดสอบ</div>
+    <div class="exam">${REPORT.exam}<div class="tiny">${QUIZ.length} ข้อ · ผู้เข้าร่วม ${REPORT.n} คน</div></div>
+    <div class="sec">รายงาน</div>
+    <div class="col gap8" style="gap:4px">${nav}</div>
+    <div class="spacer"></div>
+    <div class="tiny row gap8" style="padding:0 12px;align-items:flex-start"><span style="margin-top:2px">${ic('shield', 15)}</span>แสดงเฉพาะผลรวมของกลุ่ม ไม่แสดงชื่อผู้สอบ</div>
+  </aside>
+  <main class="tmain">${body}</main>`;
+}
+const DISCLAIMER = `<div class="disclaimer">${ic('info', 16)}ตัวเลขเป็นผลรวมของกลุ่ม ไม่แสดงชื่อผู้สอบ · เป็นหลักฐานประกอบการพิจารณา ไม่ใช่การตัดสินความเข้าใจหรือความตั้งใจของผู้สอบ · ข้อมูลจำลอง</div>`;
+
+/* ------------------------------------------------------------------ S7 overview */
+function renderOverview(root = $('#s7')) {
+  const R = REPORT, review = R.items.filter(i => i.flag === 'review').length, insuf = R.items.filter(i => i.flag === 'insufficient').length;
+  const rows = R.items.map(it => {
+    const pc = Math.round(it.correct / R.n * 100);
+    const cover = it.cover ? `<div><span class="num">${Math.round(it.cover[0] / it.cover[1] * 100)}%</span> <span class="sub">(${it.cover[0]}/${it.cover[1]})</span><div class="mbar"><i style="width:${it.cover[0] / it.cover[1] * 100}%"></i></div></div>` : '<span class="sub">— ไม่แสดง</span>';
+    const usable = it.flag === 'insufficient'
+      ? `<span class="badge warn">${ic('alert', 13, 3)}${it.usable}/${R.n} ไม่เพียงพอ</span>`
+      : `<span class="badge gray num"><span class="dot" style="background:#34C759"></span>${it.usable}/${R.n} คน</span>`;
+    const obs = it.flag === 'review' ? `<div class="obs"><span class="badge warn" style="flex:none">${ic('flag', 13, 2.6)}ควรทบทวน</span>${it.obs}</div>`
+      : it.flag === 'insufficient' ? `<div class="obs" style="color:#6E6E73">${it.obs}</div>` : '<span class="sub">—</span>';
+    return `<div class="tr td ${it.id === 3 ? 'hl' : ''}" data-item="${it.id}">
+      <span class="qq">ข้อ ${it.id}</span>
+      <div><span class="num">${pc}%</span> <span class="sub">(${it.correct}/${R.n})</span><div class="mbar gray"><i style="width:${pc}%"></i></div></div>
+      <span class="num">${it.time} วินาที</span>
+      ${cover}${usable}${obs}
+      <span style="color:#AEAEB2">${ic('chevR', 18, 2.4)}</span></div>`;
+  }).join('');
+  root.innerHTML = teacherShell('s7', `
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div><h1 class="h1" style="font-size:34px">ภาพรวมรายข้อ</h1><div class="small" style="margin-top:4px">${R.exam} · ผู้เข้าร่วม ${R.n} คน · ข้อมูลจำลองเพื่อแสดงหน้าจอ</div></div>
+      <button class="btn secondary sm" data-action="csv">${ic('download', 16)}ส่งออก CSV</button>
+    </div>
+    <div class="row gap16" style="margin-top:20px">
+      <div class="stat glass"><span class="ticon amber" style="width:44px;height:44px;border-radius:13px">${ic('flag', 22)}</span><span class="v num">${review}</span><span class="l">ข้อที่ควรทบทวน</span></div>
+      <div class="stat glass"><span class="ticon gray" style="width:44px;height:44px;border-radius:13px">${ic('pulse', 22)}</span><span class="v num">${insuf}</span><span class="l">ข้อที่ข้อมูลการมอง<br>ไม่เพียงพอ</span></div>
+      <div class="stat glass"><span class="ticon blue" style="width:44px;height:44px;border-radius:13px">${ic('users', 22)}</span><span class="v num">${R.n}</span><span class="l">ผู้เข้าร่วมทั้งหมด</span></div>
+    </div>
+    <div class="tbl glass" data-name="Item table">
+      <div class="tr th"><span>ข้อ</span><span>ตอบถูก</span><span>เวลาเฉลี่ย</span><span>มองส่วนสำคัญครบ</span><span>ข้อมูลการมองที่ใช้ได้</span><span>ข้อสังเกต</span><span></span></div>
+      ${rows}
+    </div>
+    ${DISCLAIMER}`);
+}
+
+/* ------------------------------------------------------------------ S8 detail */
+const AOI_NAME = { stem: 'โจทย์', fig: 'ภาพ/ข้อความ', choices: 'ตัวเลือก' };
+function renderDetail(id, root = $('#s8')) {
+  const R = REPORT, it = R.items.find(i => i.id === id), q = QUIZ[id - 1];
+  const seg = R.items.map(i => `<button class="${i.id === id ? 'on' : ''}" data-item="${i.id}">ข้อ ${i.id}</button>`).join('');
+  const legend = `<div class="legend"><span><i style="width:10px;height:10px;border-radius:3px;background:#0071E3;display:inline-block"></i>ตอบถูก</span><span><i style="width:10px;height:10px;border-radius:3px;background:#FF9F0A;display:inline-block"></i>ตอบผิด</span></div>`;
+  const sub = it.split ? `ตอบถูก ${it.correct} จาก ${R.n} คน · ข้อมูลการมองใช้ได้ ${it.usable} คน (ตอบถูก ${it.split[0]} · ตอบผิด ${it.split[1]}) · ข้อมูลจำลอง`
+    : `ตอบถูก ${it.correct} จาก ${R.n} คน · ข้อมูลการมองใช้ได้ ${it.usable} คน · ข้อมูลจำลอง`;
+
+  const total = Object.values(it.answers).reduce((a, b) => a + b, 0), amax = Math.max(...Object.values(it.answers));
+  const answers = `<div class="dcard glass" data-name="Answers"><div class="h3">คำตอบที่เลือก</div><div class="tiny">จำนวนผู้สอบ (ทั้งหมด ${total} คน)</div><div style="margin-top:12px">
+    ${LETTERS.map(L => `<div class="arow ${L === q.key ? 'key' : ''}"><span class="row gap8" style="font-weight:600">${L}${L === q.key ? '<span class="badge blue" style="height:22px;padding:0 8px;font-size:12px">เฉลย</span>' : ''}</span><div class="track"><i style="width:${it.answers[L] / amax * 100}%"></i></div><span class="v num">${it.answers[L]}</span></div>`).join('')}</div></div>`;
+  const ex = it.excluded, exN = ex.face + ex.head;
+  const quality = `<div class="dcard glass" data-name="Data quality"><div class="h3">คุณภาพข้อมูล</div>
+    <div class="row" style="align-items:baseline;gap:8px;margin-top:10px"><span style="font-size:32px;font-weight:600;letter-spacing:-.02em" class="num">${it.usable}/${R.n}</span><span class="small">คนที่ข้อมูลใช้ได้</span></div>
+    <div class="progress" style="width:100%;margin-top:10px"><i style="width:${it.usable / R.n * 100}%;background:${it.flag === 'insufficient' ? '#FF9F0A' : '#34C759'}"></i></div>
+    <div class="small" style="margin-top:12px">ไม่นำมาวิเคราะห์ ${exN} คน: ไม่พบใบหน้า ${ex.face} · ศีรษะขยับมาก ${ex.head}</div></div>`;
+
+  let body;
+  if (it.flag === 'insufficient') {
+    body = `<div class="dgrid">
+      <div class="col gap16">${quality}<div class="dcard glass" style="flex:1"><div class="empty"><div><span class="ticon amber" style="width:56px;height:56px;border-radius:16px;margin:0 auto 14px">${ic('pulse', 28)}</span><div class="h3" style="color:#1D1D1F">ข้อมูลการมองไม่เพียงพอ</div>ข้อมูลที่ใช้ได้ต่ำกว่าเกณฑ์ ระบบจึง<b>ไม่แสดงตัวชี้วัดการมอง</b>ของข้อนี้ เพื่อไม่ให้นำไปสรุปผิด</div></div></div></div>
+      <div class="col gap16"><div class="dcard glass" style="flex:1"><div class="empty"><div>${ic('eye', 30)}<div style="margin-top:10px">เวลามองต่อพื้นที่ · ลำดับการมอง · การมองซ้ำ<br><b>ไม่แสดง</b> สำหรับข้อนี้</div></div></div></div></div>
+      <div class="col gap16">${answers}<div class="dcard glass" style="flex:1"><div class="h3">เวลาตอบเฉลี่ย</div><div class="row" style="align-items:baseline;gap:8px;margin-top:10px"><span style="font-size:32px;font-weight:600" class="num">${it.time}</span><span class="small">วินาที</span></div><div class="small" style="margin-top:8px">คำตอบและเวลายังแสดงได้ เพราะไม่ขึ้นกับการติดตามสายตา</div></div></div>
+    </div>`;
+  } else {
+    const hasFig = 'fig' in it.aoi;
+    const zone = (k, st) => { const p = it.aoi[k], low = p < 80; return `<div class="az" style="${st};background:${low ? 'rgba(255,159,10,.16)' : `rgba(0,113,227,${(.06 + .16 * p / 100).toFixed(3)})`};border:1px solid ${low ? 'rgba(255,159,10,.45)' : 'rgba(0,113,227,.22)'}"><span style="color:${low ? '#B25000' : '#0B4F9C'}">${k === 'fig' ? it.figLabel : AOI_NAME[k]}</span><span class="pct num" style="color:${low ? '#B25000' : '#1D1D1F'}">${p}%</span></div>`; };
+    const map = hasFig ? zone('stem', 'left:12px;top:12px;width:calc(60% - 18px);height:72px') + zone('fig', 'left:12px;top:96px;width:calc(60% - 18px);bottom:12px') + zone('choices', 'right:12px;top:12px;width:calc(40% - 18px);bottom:12px')
+      : zone('stem', 'left:12px;top:12px;width:calc(60% - 18px);bottom:12px') + zone('choices', 'right:12px;top:12px;width:calc(40% - 18px);bottom:12px');
+    const dmax = Math.max(...Object.values(it.dwell).flat()) * 1.1;
+    const dwell = Object.entries(it.dwell).map(([k, [a, b]]) => `<div class="bargrp"><div class="bt">${k === 'fig' ? it.figLabel : AOI_NAME[k]}</div>
+      <div class="brow"><span>ตอบถูก</span><div class="track"><i class="c-ok" style="width:${a / dmax * 100}%"></i></div><span class="v num">${a} วิ</span></div>
+      <div class="brow"><span>ตอบผิด</span><div class="track"><i class="c-no" style="width:${b / dmax * 100}%"></i></div><span class="v num">${b} วิ</span></div></div>`).join('');
+    const path = arr => arr.map((p, i) => `${i ? '<span class="arr">→</span>' : ''}<span class="p">${p}</span>`).join('');
+    body = `<div class="dgrid">
+      <div class="col gap16">
+        <div class="dcard glass" data-name="AOI map"><div class="h3">พื้นที่บนข้อสอบ และสัดส่วนผู้ที่มอง</div><div class="tiny">ร้อยละของผู้สอบที่มองพื้นที่นั้นอย่างน้อยหนึ่งครั้ง</div><div class="aoimap">${map}</div></div>
+        ${quality.replace('class="dcard glass"', 'class="dcard glass" style="flex:1"')}
+      </div>
+      <div class="col gap16">
+        <div class="dcard glass" data-name="Dwell time"><div class="h3">เวลามองเฉลี่ยต่อพื้นที่</div><div class="tiny">วินาที · เทียบกลุ่มตอบถูกกับตอบผิด</div>${dwell}</div>
+        <div class="dcard glass" style="flex:1" data-name="Revisits"><div class="h3">การกลับมามองโจทย์ซ้ำ</div><div class="tiny">ค่าเฉลี่ยต่อคน</div>
+          <div class="row gap16" style="margin-top:16px">
+            <div class="grow" style="padding:14px 16px;border-radius:16px;background:rgba(0,113,227,.07)"><div class="tiny" style="color:#0B4F9C;font-weight:600">ตอบถูก</div><div class="num" style="font-size:30px;font-weight:600;letter-spacing:-.02em">${it.revisit[0]} <span class="small">ครั้ง</span></div></div>
+            <div class="grow" style="padding:14px 16px;border-radius:16px;background:rgba(255,159,10,.10)"><div class="tiny" style="color:#B25000;font-weight:600">ตอบผิด</div><div class="num" style="font-size:30px;font-weight:600;letter-spacing:-.02em">${it.revisit[1]} <span class="small">ครั้ง</span></div></div>
+          </div></div>
+      </div>
+      <div class="col gap16">
+        ${answers}
+        <div class="dcard glass" data-name="Scanpath"><div class="h3">ลำดับการมองที่พบบ่อย</div>
+          <div class="tiny" style="margin-top:8px;color:#0B4F9C;font-weight:600">ตอบถูก (${it.paths.ok.n[0]} จาก ${it.paths.ok.n[1]} คน)</div><div class="path">${path(it.paths.ok.p)}</div>
+          <div class="tiny" style="margin-top:12px;color:#B25000;font-weight:600">ตอบผิด (${it.paths.no.n[0]} จาก ${it.paths.no.n[1]} คน)</div><div class="path">${path(it.paths.no.p)}</div></div>
+        <div class="note" style="flex:1" data-name="Observation"><div class="row gap8" style="margin-bottom:6px;color:#4338CA;font-weight:600">${ic('bulb', 18)}ข้อสังเกตเพื่อพิจารณา</div>${it.note}</div>
+      </div>
+    </div>`;
+  }
+  root.innerHTML = teacherShell('s8', `
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><button class="link row gap8" data-go="s7" style="font-size:14px">${ic('chevL', 16, 2.4)}ภาพรวมรายข้อ</button>
+        <h1 class="h1" style="font-size:32px;margin-top:6px">ข้อ ${id} · ${q.topic}</h1>
+        <div class="small" style="margin-top:2px">${sub}</div></div>
+      <div class="col" style="align-items:flex-end;gap:12px"><div class="seg">${seg}</div>${it.flag === 'insufficient' ? '' : legend}</div>
+    </div>
+    ${body}`);
+}
+
+/* ------------------------------------------------------------------ S4 plot grid (as SVG so it exports cleanly) */
+function plotGrid() {
+  $$('.plot .grid').forEach(g => {
+    const w = g.clientWidth, h = g.clientHeight; if (!w) return;
+    let l = ''; for (let x = 48; x < w; x += 48) l += `<line x1="${x}" y1="0" x2="${x}" y2="${h}"/>`; for (let y = 48; y < h; y += 48) l += `<line x1="0" y1="${y}" x2="${w}" y2="${y}"/>`;
+    g.style.backgroundImage = 'none';
+    g.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><g stroke="rgba(0,0,0,.05)" stroke-width="1">${l}</g></svg>`;
+  });
+}
+
+/* ------------------------------------------------------------------ router */
+function toast(icon, text) {
+  const t = $('#toast'); t.innerHTML = `<span style="color:#0071E3">${icon}</span>${text}`; t.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200);
+}
+function go(id) {
+  clearTimers();
+  state.screen = id;
+  $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  if (id === 's1') syncConsent();
+  if (id === 's2') { resetCamera(); state.timers.push(setTimeout(passCamera, 2600)); }
+  if (id === 's3') { calIdx = 0; calPaused = false; $('#calPause').classList.remove('on'); runCal(); }
+  if (id === 's4') requestAnimationFrame(plotGrid);
+  if (id === 's5') renderQuiz(state.q, state.answers);
+  if (id === 's6') renderReview(state.answers);
+  if (id === 's7') renderOverview();
+  if (id === 's8') renderDetail(state.item);
+  $$('#dock [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === id));
+  if (!EXPORT) history.replaceState(null, '', '#' + id);
+}
+
+function downloadCSV() {
+  const head = ['item', 'correct', 'n', 'avg_time_s', 'key_area_coverage', 'usable_gaze', 'flag', 'observation'];
+  const rows = REPORT.items.map(i => [i.id, i.correct, REPORT.n, i.time, i.cover ? `${i.cover[0]}/${i.cover[1]}` : '', `${i.usable}/${REPORT.n}`, i.flag || '', i.obs]);
+  const csv = '\uFEFF' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'item_report_mock.csv'; a.click();
+  toast(ic('download', 18), 'ดาวน์โหลด item_report_mock.csv แล้ว');
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-item], .tr.td'); if (!t || t.disabled) return;
+  if (t.matches('[data-check]')) { state.consent[+t.dataset.check] = !state.consent[+t.dataset.check]; syncConsent(); return; }
+  if (t.hasAttribute('data-close')) { t.closest('.overlay').classList.remove('on'); if (t.closest('#calPause')) pauseCal(false); return; }
+  if (t.matches('[data-q]')) { state.q = +t.dataset.q; go('s5'); return; }
+  if (t.matches('[data-choice]')) { state.answers[state.q] = t.dataset.choice; renderQuiz(state.q, state.answers); return; }
+  if (t.matches('[data-item]')) { state.item = +t.dataset.item; go('s8'); return; }
+  if (t.dataset.go) { go(t.dataset.go); return; }
+  const a = t.dataset.action;
+  if (a === 'decline') $('#declineOverlay').classList.add('on');
+  if (a === 'pause') $('#pauseOverlay').classList.add('on');
+  if (a === 'prev' && state.q > 1) { state.q--; renderQuiz(state.q, state.answers); }
+  if (a === 'next') { if (state.q < QUIZ.length) { state.q++; renderQuiz(state.q, state.answers); } else go('s6'); }
+  if (a === 'back-quiz') { const m = QUIZ.find(q => !state.answers[q.id]); state.q = m ? m.id : QUIZ.length; go('s5'); }
+  if (a === 'submit') $('#doneOverlay').classList.add('on');
+  if (a === 'csv') downloadCSV();
+  if (a === 'quality') toast(ic('info', 18), 'หน้าคุณภาพข้อมูลอยู่นอกขอบเขตต้นแบบ 0.1');
+  if (a === 'aoi') { state.aoi = !state.aoi; t.classList.toggle('on', state.aoi); $('#s5').classList.toggle('show-aoi', state.aoi); toast(ic('eye', 18), state.aoi ? 'แสดงกรอบ AOI (มุมมองนักวิจัย — ผู้สอบไม่เห็น)' : 'ซ่อนกรอบ AOI'); }
+  if (a === 'reset') { state.answers = {}; state.q = 1; state.consent = [false, false]; go('s1'); }
+});
+document.addEventListener('keydown', e => {
+  if (state.screen === 's3' && e.key === 'Escape') pauseCal(!calPaused);
+  if (state.screen === 's5' && !$('#pauseOverlay.on')) {
+    if (e.key === 'ArrowRight') $('[data-action="next"]').click();
+    if (e.key === 'ArrowLeft' && state.q > 1) $('[data-action="prev"]').click();
+    const k = e.key.toUpperCase(); if (LETTERS.includes(k)) { state.answers[state.q] = k; renderQuiz(state.q, state.answers); }
+  }
+});
+
+/* ------------------------------------------------------------------ fit stage to window */
+function fit() {
+  if (EXPORT) return;
+  const s = Math.min((innerWidth - 32) / 1440, (innerHeight - 72 - 24) / 900, 1.25);
+  $('#stage').style.transform = `scale(${s})`;
+}
+
+/* ------------------------------------------------------------------ static frames (export / Figma) */
+function staticFrames() {
+  state.consent = [true, true]; syncConsent();
+  drawCal(4, false);
+  renderQuiz(+P.get('q') || 3, { 1: 'C', 2: 'A', 3: 'B' });
+  renderReview({ 1: 'C', 2: 'A', 3: 'B', 4: 'D' });
+  renderOverview();
+  renderDetail(+P.get('item') || 3);
+}
+
+/* ------------------------------------------------------------------ DOM → Figma capture */
+function rgba(str) {
+  const m = str && str.match(/rgba?\(([^)]+)\)/); if (!m) return null;
+  const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+  return { r: p[0] / 255, g: p[1] / 255, b: p[2] / 255, a: p.length > 3 ? p[3] : 1 };
+}
+function splitTop(s) { const out = []; let d = 0, cur = ''; for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; }
+function shadows(s) {
+  if (!s || s === 'none') return [];
+  return splitTop(s).map(x => {
+    const c = rgba(x); const nums = x.replace(/rgba?\([^)]+\)/, '').replace('inset', '').trim().split(/\s+/).map(parseFloat);
+    return { inset: x.includes('inset'), c, x: nums[0] || 0, y: nums[1] || 0, blur: nums[2] || 0, spread: nums[3] || 0 };
+  }).filter(s => s.c && s.c.a > 0);
+}
+function gradient(bi) {
+  if (!bi || !bi.startsWith('linear-gradient(')) return null;
+  const parts = splitTop(bi.slice(16, -1)); let angle = 180;
+  if (/deg$/.test(parts[0])) angle = parseFloat(parts.shift());
+  else if (parts[0].startsWith('to ')) { const d = parts.shift(); angle = { 'to right': 90, 'to left': 270, 'to top': 0, 'to bottom': 180 }[d] ?? 180; }
+  const stops = parts.map((p, i) => { const c = rgba(p); const pm = p.match(/\)\s*([\d.]+)%/); return { c, pos: pm ? +pm[1] / 100 : i / (parts.length - 1) }; }).filter(s => s.c);
+  return stops.length >= 2 ? { angle, stops } : null;
+}
+function radius(v, w, h) { if (v.endsWith('%')) return parseFloat(v) / 100 * Math.min(w, h); return Math.min(parseFloat(v) || 0, w / 2, h / 2); }
+
+function captureScreen(sec) {
+  const base = sec.getBoundingClientRect(), nodes = [];
+  const R = r => ({ x: +(r.left - base.left).toFixed(2), y: +(r.top - base.top).toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2) });
+  function textOf(tn, cs, parent, op) {
+    const s = tn.textContent; if (!s.trim()) return;
+    const rg = document.createRange(); const segs = []; let cur = null;
+    for (let i = 0; i < s.length; i++) {
+      rg.setStart(tn, i); rg.setEnd(tn, i + 1);
+      const rr = rg.getClientRects()[0];
+      if (!rr || (rr.width === 0 && rr.height === 0)) { if (cur) cur.t += s[i]; continue; }
+      if (!cur || rr.top > cur.top + rr.height * 0.5) { if (cur) segs.push(cur); cur = { t: s[i], top: rr.top, l: rr.left, r: rr.right, b: rr.bottom }; }
+      else { cur.t += s[i]; cur.l = Math.min(cur.l, rr.left); cur.r = Math.max(cur.r, rr.right); cur.b = Math.max(cur.b, rr.bottom); }
+    }
+    if (cur) segs.push(cur);
+    const col = rgba(cs.color);
+    for (const g of segs) {
+      const t = g.t.replace(/\s+/g, ' ').trimEnd(); if (!t.trim()) continue;  // keep a leading space: x already starts at it
+      nodes.push({ t: 'text', p: parent, x: +(g.l - base.left).toFixed(2), y: +(g.top - base.top).toFixed(2), w: +(g.r - g.l).toFixed(2), h: +(g.b - g.top).toFixed(2),
+        chars: t, fs: parseFloat(cs.fontSize), fw: parseInt(cs.fontWeight, 10) || 400, ls: parseFloat(cs.letterSpacing) || 0, c: col, o: op });
+    }
+  }
+  function walk(el, parent, op) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return;
+    op *= parseFloat(cs.opacity); if (op < 0.01) return;
+    const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0 && el.children.length === 0) return;
+    const name = el.dataset.name || (typeof el.className === 'string' && el.className.split(' ')[0]) || el.tagName.toLowerCase();
+    if (el.tagName.toLowerCase() === 'svg') {
+      const cl = el.cloneNode(true); cl.removeAttribute('style'); cl.removeAttribute('class');
+      cl.setAttribute('width', r.width); cl.setAttribute('height', r.height); cl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const svg = new XMLSerializer().serializeToString(cl).replace(/currentColor/g, cs.color);
+      nodes.push({ t: 'svg', p: parent, ...R(r), svg, name: 'icon', o: op }); return;
+    }
+    const bg = rgba(cs.backgroundColor), grad = gradient(cs.backgroundImage);
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].map(s => ({ w: parseFloat(cs['border' + s + 'Width']) || 0, c: rgba(cs['border' + s + 'Color']), st: cs['border' + s + 'Style'] }));
+    const vis = sides.map(s => s.w > 0 && s.st !== 'none' && s.c && s.c.a > 0);
+    const allB = vis.every(Boolean), onlyBottom = !vis[0] && !vis[1] && vis[2] && !vis[3];
+    const sh = shadows(cs.boxShadow), bf = cs.backdropFilter && cs.backdropFilter !== 'none' ? parseFloat((cs.backdropFilter.match(/blur\(([\d.]+)px/) || [])[1]) || 0 : 0;
+    const lb = cs.filter && cs.filter !== 'none' ? parseFloat((cs.filter.match(/blur\(([\d.]+)px/) || [])[1]) || 0 : 0;
+    const clip = cs.overflow === 'hidden';
+    let me = parent;
+    if ((bg && bg.a > 0) || grad || allB || sh.length || bf || clip) {
+      me = nodes.length;
+      nodes.push({ t: 'box', p: parent, ...R(r), name, o: op, bg: bg && bg.a > 0 ? bg : null, grad, clip,
+        rad: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(v => radius(v, r.width, r.height)),
+        stroke: allB ? { w: sides[0].w, c: sides[0].c, dash: sides[0].st === 'dashed' } : null, sh, bf, lb });
+    }
+    if (onlyBottom) nodes.push({ t: 'box', p: parent, x: R(r).x, y: +(r.bottom - base.top - sides[2].w).toFixed(2), w: R(r).w, h: sides[2].w, name: 'divider', o: op, bg: sides[2].c, rad: [0, 0, 0, 0], sh: [] });
+    for (const ch of el.childNodes) {
+      if (ch.nodeType === 3) textOf(ch, cs, me, op);
+      else if (ch.nodeType === 1) walk(ch, me, op);
+    }
+  }
+  for (const ch of sec.children) walk(ch, -1, 1);
+  return { id: sec.id, name: sec.dataset.name, w: 1440, h: 900, bg: rgba(getComputedStyle(sec).backgroundColor), nodes };
+}
+function runCapture() {
+  const data = { generated: new Date().toISOString(), font: 'Anuphan', screens: $$('.screen').map(captureScreen) };
+  const bytes = new TextEncoder().encode(JSON.stringify(data)); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  const out = document.createElement('div'); out.id = 'capout'; out.setAttribute('data-b64', btoa(bin)); document.body.appendChild(out);
+}
+
+/* ------------------------------------------------------------------ boot */
+function boot() {
+  hydrate();
+  $$('.stepper[data-step]').forEach(n => { n.innerHTML = stepper(+n.dataset.step); });
+  if (EXPORT) document.documentElement.classList.add('export');
+  if (ALL) document.documentElement.classList.add('allscreens');
+  if (EXPORT) {
+    staticFrames();
+    const only = P.get('screen');
+    $$('.screen').forEach(s => s.classList.toggle('active', ALL || s.id === only));
+    requestAnimationFrame(() => { plotGrid(); if (CAPTURE) document.fonts.ready.then(() => requestAnimationFrame(runCapture)); });
+    return;
+  }
+  $('#dock').innerHTML = [['s1', 'S1 ยินยอม'], ['s2', 'S2 กล้อง'], ['s3', 'S3 สอบเทียบ'], ['s4', 'S4 ความแม่นยำ'], ['s5', 'S5 ข้อสอบ'], ['s6', 'S6 ตรวจทาน'], ['s7', 'S7 ภาพรวม'], ['s8', 'S8 รายข้อ']]
+    .map(([k, t]) => `<button data-go="${k}">${t}</button>`).join('') + '<span class="sep"></span><button class="aoi-t" data-action="aoi">AOI</button><button data-action="reset">รีเซ็ต</button>';
+  fit(); addEventListener('resize', fit);
+  go((location.hash || '#s1').slice(1));
+}
+document.fonts.ready.then(boot);
+})();

@@ -1,0 +1,15 @@
+{
+  "name": "Exam Gaze UI Import (apple-light)",
+  "id": "exam-gaze-ui-import",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": [
+    "figma"
+  ],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": [
+      "none"
+    ]
+  }
+}
