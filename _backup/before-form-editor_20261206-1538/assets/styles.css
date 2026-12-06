@@ -126,7 +126,7 @@ svg { display: block; }
 .h1 { font-size: 40px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; }
 .h2 { font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; }
 .h3 { font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -.005em; }
-.lead { font-size: 17px; line-height: 1.6; color: var(--ink-2); }
+.lead { font-size: 30px; line-height: 1.6; color: var(--ink-2); }
 .small { font-size: 14px; line-height: 1.55; color: var(--ink-2); }
 .tiny { font-size: 13px; line-height: 1.5; color: var(--ink-3); }
 .num { font-variant-numeric: tabular-nums; }

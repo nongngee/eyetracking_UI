@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exam Gaze · UI Prototype (apple-light)</title>
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+
+<!-- ======================================================= S0 เข้าสู่ระบบ -->
+<section class="screen" id="s0" data-name="S0 เข้าสู่ระบบ">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <div class="login-hero" data-name="Intro">
+    <span class="logo" style="width:60px;height:60px;border-radius:18px" data-ic="eye" data-sz="32"></span>
+    <div class="eyebrow" style="margin-top:28px">ต้นแบบ 0.1</div>
+    <h1 class="h1 hero-title">ระบบวิเคราะห์การอ่าน<br>และการตอบข้อสอบ</h1>
+    <p class="lead" style="margin-top:16px;max-width:520px">ประมาณทิศทางการมองผ่านเว็บแคม เพื่อช่วยผู้สอนตรวจสอบพฤติกรรมการอ่านข้อสอบรายข้อ ร่วมกับคำตอบถูก–ผิด</p>
+    <div class="hero-roles">
+      <div class="hrole glass"><span class="ricon indigo sm" data-ic="teacher" data-sz="22"></span><div><div class="h3">ผู้สอน</div><div class="small">ออกแบบข้อสอบ และดูรายงานพฤติกรรมการอ่านรายข้อ</div></div></div>
+      <div class="hrole glass"><span class="ricon blue sm" data-ic="student" data-sz="22"></span><div><div class="h3">ผู้ทำแบบทดสอบ</div><div class="small">ทำแบบทดสอบพร้อมการประมาณทิศทางการมอง</div></div></div>
+    </div>
+    <div class="tiny" style="margin-top:16px">หลังเข้าสู่ระบบ ระบบจะพาไปหน้าที่ตรงกับบทบาทของบัญชีโดยอัตโนมัติ</div>
+  </div>
+
+  <form class="login-card glass" id="loginForm" novalidate autocomplete="off" data-name="Login card">
+    <h2 class="h2">เข้าสู่ระบบ</h2>
+    <p class="small" style="margin-top:6px">ใช้บัญชีที่ได้รับจากผู้สอนหรือผู้ดูแลระบบ</p>
+    <label class="field-label" for="lgUser" style="margin-top:28px">ชื่อผู้ใช้</label>
+    <div class="lfield"><span class="lic" data-ic="user" data-sz="18"></span><input class="input" id="lgUser" name="username" placeholder="ชื่อผู้ใช้ หรือรหัสผู้เข้าร่วม" autocomplete="username" spellcheck="false" autocapitalize="off"></div>
+    <label class="field-label" for="lgPass" style="margin-top:16px">รหัสผ่าน</label>
+    <div class="lfield"><span class="lic" data-ic="lock" data-sz="18"></span><input class="input" id="lgPass" type="password" name="password" placeholder="รหัสผ่าน" autocomplete="current-password">
+      <button type="button" class="peek" data-action="peek" aria-label="แสดงรหัสผ่าน" data-ic="eye" data-sz="18"></button></div>
+    <div class="lerr" id="lgErr" role="alert" aria-live="polite"></div>
+    <button class="btn primary block" type="submit" id="lgBtn">เข้าสู่ระบบ</button>
+    <div class="ldiv"><i></i><span>บัญชีทดลอง (demo) · กดเพื่อกรอกให้อัตโนมัติ</span><i></i></div>
+    <button type="button" class="demo" data-demo="teacher">
+      <span class="ricon indigo xs" data-ic="teacher" data-sz="18"></span>
+      <span class="grow"><b>ผู้สอน</b><span class="mono">teacher · teach2026</span></span><span class="use">ใช้บัญชีนี้</span></button>
+    <button type="button" class="demo" data-demo="examinee">
+      <span class="ricon blue xs" data-ic="student" data-sz="18"></span>
+      <span class="grow"><b>ผู้ทำแบบทดสอบ</b><span class="mono">P-07 · exam2026</span></span><span class="use">ใช้บัญชีนี้</span></button>
+    <div class="tiny" style="margin-top:14px;text-align:center">ต้นแบบเท่านั้น — ยังไม่ใช่ระบบยืนยันตัวตนจริง</div>
+  </form>
+</section>
+
+<!-- ======================================================= S1 ข้อความยินยอม -->
+<section class="screen" id="s1" data-name="S1 ข้อความยินยอม">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <header class="topbar glass" data-name="Top bar">
+    <div class="brand"><span class="logo" data-ic="eye" data-sz="20"></span>ระบบวิเคราะห์การอ่านข้อสอบ</div>
+    <div class="topbar-right"><span class="chip">ชุดทดลอง <b id="examName">English Reading ชุดที่ 1</b></span><button class="btn secondary sm" data-action="logout">ออกจากระบบ</button></div>
+  </header>
+  <nav class="stepper" data-step="1"></nav>
+
+  <main class="content">
+    <div class="card glass grow col" data-name="Consent card">
+      <div class="eyebrow">ขั้นที่ 1 จาก 5 · ข้อความยินยอม</div>
+      <h1 class="h1">ก่อนเริ่มทำแบบทดสอบ</h1>
+      <p class="lead" style="margin-top:12px;max-width:760px">ระบบจะใช้เว็บแคมประมาณว่าคุณมองส่วนใดของข้อสอบ เพื่อช่วยผู้สอนปรับปรุงข้อสอบและการสอน</p>
+
+      <div class="info-grid">
+        <div class="info-tile" data-name="ข้อมูลที่เก็บ">
+          <div class="h3"><span class="ticon blue" data-ic="check" data-sz="18"></span>ข้อมูลที่เก็บ</div>
+          <ul class="list">
+            <li><span data-ic="dot-blue"></span>ตำแหน่งการมองบนหน้าจอ</li>
+            <li><span data-ic="dot-blue"></span>คำตอบและเวลาที่ใช้</li>
+            <li><span data-ic="dot-blue"></span>คุณภาพข้อมูล เช่น ช่วงที่ไม่พบใบหน้า</li>
+          </ul>
+        </div>
+        <div class="info-tile" data-name="ข้อมูลที่ไม่เก็บ">
+          <div class="h3"><span class="ticon gray" data-ic="slash" data-sz="18"></span>ข้อมูลที่ไม่เก็บ</div>
+          <ul class="list">
+            <li><span data-ic="dot-gray"></span>ภาพหรือวิดีโอใบหน้า</li>
+            <li><span data-ic="dot-gray"></span>ชื่อจริง — ใช้รหัสผู้เข้าร่วมแทน</li>
+            <li><span data-ic="dot-gray"></span>ไม่มีการจดจำใบหน้า</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="notice" data-name="สิทธิ์ผู้สอบ">
+        <span data-ic="shield" data-sz="22" style="color:#0071E3;margin-top:1px"></span>
+        <div>ผลการทดลองนี้ <b>ไม่มีผลต่อคะแนน</b> คุณหยุดการเก็บข้อมูลได้ทุกเมื่อ และขอถอนข้อมูลภายหลังได้ด้วยรหัสผู้เข้าร่วม</div>
+      </div>
+
+      <div class="tiny" style="margin-top:auto;margin-bottom:10px;font-weight:600">ขั้นตอนถัดไป</div>
+      <div class="next" style="margin-top:0" data-name="Next steps">
+        <div><span class="ticon gray" data-ic="eye" data-sz="17"></span><div><div class="k">ตรวจกล้อง</div><div class="tiny">ประมาณ 1 นาที</div></div></div>
+        <div><span class="ticon gray" data-ic="grid" data-sz="17"></span><div><div class="k">สอบเทียบ 9 จุด</div><div class="tiny">ประมาณ 1 นาที</div></div></div>
+        <div><span class="ticon gray" data-ic="doc" data-sz="17"></span><div><div class="k" id="nQ">ทำข้อสอบ 5 ข้อ</div><div class="tiny">หน้าละ 1 ข้อ</div></div></div>
+      </div>
+    </div>
+
+    <div class="card glass col" style="width:440px" data-name="Decision card">
+      <div class="field-label">รหัสผู้เข้าร่วม</div>
+      <div class="field"><span id="pCode">P-07</span><span data-ic="lock" data-sz="18" style="color:#86868B"></span></div>
+      <div class="tiny" style="margin-top:8px">ระบบออกให้อัตโนมัติ ใช้แทนชื่อของคุณ</div>
+
+      <div class="col gap12" style="margin-top:28px">
+        <button class="check" data-check="0"><span class="box" data-ic="check" data-sz="16" data-sw="3"></span><span>ฉันอ่านและเข้าใจข้อมูลที่ระบบเก็บแล้ว</span></button>
+        <button class="check" data-check="1"><span class="box" data-ic="check" data-sz="16" data-sw="3"></span><span>ฉันยินยอมให้เปิดกล้องเพื่อประมาณตำแหน่งการมอง</span></button>
+      </div>
+
+      <div class="spacer"></div>
+      <button class="btn primary block" id="consentGo" data-go="s2">ยินยอมและเปิดกล้อง</button>
+      <button class="btn secondary block" style="margin-top:12px" data-action="decline">ไม่ยินยอม</button>
+      <div class="tiny" style="text-align:center;margin-top:12px">หากไม่ยินยอม การทดลองจะสิ้นสุดโดยไม่เปิดกล้อง</div>
+    </div>
+  </main>
+
+  <div class="overlay" id="declineOverlay">
+    <div class="modal">
+      <div class="bigicon" style="background:rgba(118,118,128,.12);color:#6E6E73" data-ic="slash" data-sz="34"></div>
+      <div class="h2">จบการทดลอง</div>
+      <p class="lead" style="margin-top:10px">ระบบไม่ได้เปิดกล้องและไม่ได้เก็บข้อมูลใด ๆ ของคุณ ขอบคุณที่สละเวลา</p>
+      <button class="btn secondary" style="margin-top:28px" data-close>กลับไปหน้าข้อความยินยอม</button>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= S2 ตรวจกล้อง -->
+<section class="screen" id="s2" data-name="S2 ตรวจความพร้อมของกล้อง">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <header class="topbar glass" data-name="Top bar">
+    <div class="brand"><span class="logo" data-ic="eye" data-sz="20"></span>ระบบวิเคราะห์การอ่านข้อสอบ</div>
+    <div class="topbar-right"><span class="chip blue"><span class="dot"></span>กำลังตรวจกล้อง</span></div>
+  </header>
+  <nav class="stepper" data-step="2"></nav>
+
+  <main class="content">
+    <div class="camera grow" data-name="Camera preview">
+      <svg viewBox="0 0 880 684" width="880" height="684" style="position:absolute;inset:0;width:100%;height:100%" preserveAspectRatio="xMidYMid slice">
+        <ellipse cx="440" cy="300" rx="118" ry="146" fill="#A9B4C3"/>
+        <path d="M232 684c10-120 100-200 208-200s198 80 208 200z" fill="#A9B4C3"/>
+        <ellipse cx="398" cy="292" rx="15" ry="9" fill="#F5F7FA"/><circle cx="398" cy="292" r="6" fill="#1D1D1F"/>
+        <ellipse cx="482" cy="292" rx="15" ry="9" fill="#F5F7FA"/><circle cx="482" cy="292" r="6" fill="#1D1D1F"/>
+        <ellipse cx="440" cy="310" rx="168" ry="214" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="10 9"/>
+      </svg>
+      <span class="chip live glass" style="position:absolute;color:#1D1D1F"><span class="dot" style="background:#34C759"></span>กล้องเปิดอยู่</span>
+      <div class="caption glass"><span data-ic="lock" data-sz="16"></span>ภาพนี้แสดงบนจอเพื่อจัดตำแหน่งเท่านั้น ระบบไม่บันทึกภาพ</div>
+    </div>
+
+    <div class="card glass col" style="width:460px" data-name="Readiness card">
+      <div class="eyebrow">ขั้นที่ 2 จาก 5</div>
+      <h2 class="h2">ตรวจความพร้อมของกล้อง</h2>
+      <p class="small" style="margin-top:8px">จัดใบหน้าให้อยู่ในกรอบ และนั่งในตำแหน่งที่จะใช้ทำข้อสอบ</p>
+      <div class="checklist">
+        <div class="ck ok"><span class="ic" data-ic="check" data-sz="16" data-sw="2.6"></span>พบใบหน้า<span class="state">ผ่าน</span></div>
+        <div class="ck ok"><span class="ic" data-ic="check" data-sz="16" data-sw="2.6"></span>พบดวงตาทั้งสองข้าง<span class="state">ผ่าน</span></div>
+        <div class="ck ok"><span class="ic" data-ic="check" data-sz="16" data-sw="2.6"></span>แสงสว่างเพียงพอ<span class="state">ผ่าน</span></div>
+        <div class="ck warn" id="ckDist"><span class="ic" data-ic="alert" data-sz="16" data-sw="2.6"></span><div><div>ระยะห่างจากจอ</div><div class="hint">ขยับเข้าใกล้จออีกเล็กน้อย</div></div><span class="state">ปรับ</span></div>
+        <div class="ck ok"><span class="ic" data-ic="check" data-sz="16" data-sw="2.6"></span>ศีรษะนิ่ง<span class="state">ผ่าน</span></div>
+      </div>
+      <div class="tiny" style="margin-top:14px;display:flex;gap:8px;align-items:center"><span data-ic="info" data-sz="15"></span>เป็นการตรวจความพร้อมของระบบ ไม่ใช่การตรวจสุขภาพตา</div>
+      <div class="spacer"></div>
+      <div class="row gap12">
+        <button class="btn secondary" data-go="s1">ย้อนกลับ</button>
+        <button class="btn primary grow is-disabled" id="calGo" disabled data-go="s3">รอให้ผ่านครบทุกข้อ</button>
+      </div>
+    </div>
+  </main>
+</section>
+
+<!-- ======================================================= S3 สอบเทียบ -->
+<section class="screen" id="s3" data-name="S3 สอบเทียบการมอง">
+  <div class="cal-instr glass" data-name="Instruction"><span data-ic="eye" data-sz="20" style="color:#0071E3"></span>มองที่จุดสีเข้ม และนิ่งไว้จนจุดเปลี่ยนตำแหน่ง</div>
+  <div id="calDots"></div>
+  <div class="cal-bottom">
+    <span class="chip ok glass" id="faceChip" style="width:150px"><span class="dot"></span>พบใบหน้า</span>
+    <div class="col" style="align-items:center;gap:10px">
+      <div class="h3 num" id="calLabel">จุดที่ 5 จาก 9</div>
+      <div class="progress"><i id="calBar" style="width:44.4%"></i></div>
+    </div>
+    <div class="small row gap8" style="width:220px;justify-content:flex-end">กด <span class="kbd">Esc</span> เพื่อหยุดชั่วคราว</div>
+  </div>
+  <div class="overlay" id="calPause">
+    <div class="modal">
+      <div class="bigicon" style="background:rgba(0,113,227,.10);color:#0071E3" data-ic="pause" data-sz="30"></div>
+      <div class="h2">หยุดการสอบเทียบชั่วคราว</div>
+      <p class="lead" style="margin-top:10px">เมื่อพร้อมแล้ว ระบบจะเริ่มสอบเทียบจุดปัจจุบันใหม่</p>
+      <button class="btn primary" style="margin-top:28px" data-close>สอบเทียบต่อ</button>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= S4 ผลตรวจความแม่นยำ -->
+<section class="screen" id="s4" data-name="S4 ผลตรวจความแม่นยำ">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <header class="topbar glass" data-name="Top bar">
+    <div class="brand"><span class="logo" data-ic="eye" data-sz="20"></span>ระบบวิเคราะห์การอ่านข้อสอบ</div>
+    <div class="topbar-right"><span class="chip">รหัสผู้เข้าร่วม <b>P-07</b></span></div>
+  </header>
+  <nav class="stepper" data-step="3"></nav>
+
+  <main class="content">
+    <div class="card glass grow col" data-name="Accuracy plot card">
+      <div class="h3">ผลตรวจความแม่นยำด้วยจุดทดสอบ 4 จุด</div>
+      <div class="small" style="margin-top:4px">จุดทดสอบแยกจากจุดที่ใช้สอบเทียบ เพื่อวัดความคลาดเคลื่อนจริง</div>
+      <div class="plot grow" style="margin-top:20px" data-name="Plot">
+        <div class="grid"></div>
+        <svg width="764" height="456" viewBox="0 0 764 456" style="position:absolute;left:0;top:0">
+          <g stroke="#86868B" stroke-width="1.5" stroke-dasharray="4 4">
+            <line x1="191" y1="114" x2="203" y2="104"/><line x1="573" y1="114" x2="561" y2="126"/>
+            <line x1="191" y1="342" x2="181" y2="352"/><line x1="573" y1="342" x2="585" y2="334"/>
+          </g>
+          <g fill="none" stroke="#1D1D1F" stroke-width="2">
+            <circle cx="191" cy="114" r="12"/><circle cx="573" cy="114" r="12"/><circle cx="191" cy="342" r="12"/><circle cx="573" cy="342" r="12"/>
+          </g>
+          <g fill="#1D1D1F"><circle cx="191" cy="114" r="2.5"/><circle cx="573" cy="114" r="2.5"/><circle cx="191" cy="342" r="2.5"/><circle cx="573" cy="342" r="2.5"/></g>
+          <g fill="#0071E3" stroke="#fff" stroke-width="2.5">
+            <circle cx="203" cy="104" r="7"/><circle cx="561" cy="126" r="7"/><circle cx="181" cy="352" r="7"/><circle cx="585" cy="334" r="7"/>
+          </g>
+        </svg>
+      </div>
+      <div class="legend" style="margin-top:16px">
+        <span><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#1D1D1F" stroke-width="2"/></svg>ตำแหน่งเป้าหมาย</span>
+        <span><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#0071E3"/></svg>ตำแหน่งที่ระบบประมาณได้</span>
+      </div>
+    </div>
+
+    <div class="card glass col" style="width:480px" data-name="Result card">
+      <span class="badge ok" style="align-self:flex-start"><span data-ic="check" data-sz="14" data-sw="3"></span>ผ่านเกณฑ์</span>
+      <h2 class="h2" style="margin-top:16px">พร้อมเริ่มทำแบบทดสอบ</h2>
+      <div style="margin-top:16px">
+        <div class="metric"><span class="lbl">ค่าคลาดเคลื่อนเฉลี่ย</span><span class="val num">2.1°</span></div>
+        <div class="metric"><span class="lbl">ค่าคลาดเคลื่อนสูงสุด</span><span class="val num">3.4°</span></div>
+        <div class="metric"><span class="lbl">สัดส่วนข้อมูลที่ใช้ได้</span><span class="val num">96%</span></div>
+      </div>
+      <div class="tiny" style="margin-top:8px">เกณฑ์ผ่านจะกำหนดจากการทดสอบนำร่อง · ตัวเลขบนหน้านี้เป็นข้อมูลจำลอง</div>
+      <div class="notice gray" style="margin-top:16px"><span data-ic="info" data-sz="20" style="margin-top:1px"></span><div>หากไม่ผ่าน ระบบจะแสดงสาเหตุ และให้สอบเทียบใหม่ก่อนเริ่มข้อสอบ</div></div>
+      <div class="spacer"></div>
+      <div class="row gap12">
+        <button class="btn secondary" data-go="s3">สอบเทียบใหม่</button>
+        <button class="btn primary grow" data-go="s5">เริ่มทำแบบทดสอบ</button>
+      </div>
+    </div>
+  </main>
+</section>
+
+<!-- ======================================================= S5 ทำข้อสอบ (rendered by app.js) -->
+<section class="screen" id="s5" data-name="S5 ทำข้อสอบ"></section>
+
+<!-- ======================================================= S6 ตรวจทาน (rendered by app.js) -->
+<section class="screen" id="s6" data-name="S6 ตรวจทานและส่งคำตอบ"></section>
+
+<!-- ======================================================= S9 ออกแบบข้อสอบ (rendered by app.js) -->
+<section class="screen" id="s9" data-name="S9 ออกแบบข้อสอบ (ผู้สอน)"></section>
+
+<!-- ======================================================= S7 ภาพรวมรายข้อ (rendered by app.js) -->
+<section class="screen" id="s7" data-name="S7 ภาพรวมรายข้อ (ผู้สอน)"></section>
+
+<!-- ======================================================= S8 รายละเอียดรายข้อ (rendered by app.js) -->
+<section class="screen" id="s8" data-name="S8 รายละเอียดรายข้อ (ผู้สอน)"></section>
+
+<div id="toast" class="glass"></div>
+</div>
+</div>
+
+<nav id="dock" aria-label="Prototype navigation"></nav>
+<input type="file" id="imgInput" accept="image/*" hidden>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
+<!-- heeeee haaaaaaaa! -->

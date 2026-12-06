@@ -18,15 +18,33 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const click = sel => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error(${JSON.stringify('missing ' + sel)}); e.click(); return true; })()`);
   const type = (sel, v) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const screen = () => ev(`document.querySelector('.screen.active').id`);
+  const submit = async () => { await ev(`document.querySelector('#loginForm').requestSubmit()`); await sleep(800); };
+  const login = async (u, p) => { await type('#lgUser', u); await type('#lgPass', p); await submit(); };
+  const reloadAt = async hash => { await ev(`history.replaceState(null, '', '${hash}')`); await send('Page.reload', {}); await sleep(1500); };
   const results = []; const check = (name, ok) => { results.push([ok ? 'PASS' : 'FAIL', name]); };
   await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
   await send('Page.navigate', { url: `file:///${UI}/index.html` }); await sleep(1500);
 
   // ---------------- S0 role select
-  check('starts on S0 role select with 2 role cards', await screen() === 's0' && await ev(`document.querySelectorAll('[data-role]').length`) === 2);
+  check('starts on S0 log in (username + masked password)', await screen() === 's0' && await ev(`!!document.querySelector('#lgUser') && document.querySelector('#lgPass').type === 'password'`));
+  await submit();
+  check('empty submit → "กรอกชื่อผู้ใช้และรหัสผ่าน", stays on S0', await ev(`document.querySelector('#lgErr').innerText.includes('กรอกชื่อผู้ใช้และรหัสผ่าน')`) && await screen() === 's0');
+  await login('teacher', 'wrong-pass');
+  check('wrong password → "ไม่ถูกต้อง", stays on S0', await ev(`document.querySelector('#lgErr').innerText.includes('ไม่ถูกต้อง')`) && await screen() === 's0');
+  await login('P-07', 'teach2026');
+  check("another account's password is rejected", await screen() === 's0');
+  await click('[data-action="peek"]');
+  check('eye button reveals password', await ev(`document.querySelector('#lgPass').type`) === 'text');
+  await reloadAt('#s9');
+  check('logged out + open #s9 directly → redirected to log in', await screen() === 's0');
 
   // ---------------- examinee flow
-  await click('[data-role="examinee"]'); await sleep(200);
+  await click('[data-demo="examinee"]');
+  check('demo row fills P-07 credentials', await ev(`document.querySelector('#lgUser').value`) === 'P-07' && await ev(`document.querySelector('#lgPass').value`) === 'exam2026');
+  await submit();
+  check('examinee login → S1 with participant code P-07', await screen() === 's1' && await ev(`document.querySelector('#pCode').textContent`) === 'P-07');
+  await reloadAt('#s9');
+  check('examinee cannot open teacher page (#s9 → S1), session kept after reload', await screen() === 's1');
   check('examinee → S1, dock shows only examinee screens', await screen() === 's1' && await ev(`!!document.querySelector('#dock [data-go="s5"]') && !document.querySelector('#dock [data-go="s9"]')`));
   check('consent button disabled before ticking', await ev(`document.querySelector('#consentGo').disabled`));
   await click('[data-check="0"]'); await click('[data-check="1"]');
@@ -42,12 +60,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await click('[data-action="next"]'); await sleep(300);
   check('S6 flags question 5 as unanswered', await screen() === 's6' && await ev(`document.querySelectorAll('.rv.miss').length`) === 1);
   await click('[data-action="submit"]');
-  check('submit dialog offers "back to role select"', await ev(`!!document.querySelector('#doneOverlay.on [data-go="s0"]')`));
-  await click('#doneOverlay [data-go="s0"]'); await sleep(200);
-  check('back on S0', await screen() === 's0');
+  check('submit dialog offers "ออกจากระบบ"', await ev(`!!document.querySelector('#doneOverlay.on [data-action="logout"]')`));
+  await click('#doneOverlay [data-action="logout"]'); await sleep(200);
+  check('logout → S0, session cleared, password field empty', await screen() === 's0' && await ev(`sessionStorage.getItem('examgaze.user')`) === null && await ev(`document.querySelector('#lgPass').value`) === '');
 
   // ---------------- teacher: exam editor
-  await click('[data-role="teacher"]'); await sleep(300);
+  await login('TEACHER', 'teach2026');
+  check('teacher login (username not case-sensitive) → S9 with name in top bar', await screen() === 's9' && await ev(`document.querySelector('#s9 .topbar').innerText.includes('อาจารย์ผู้สอน')`));
   const cards = `document.querySelectorAll('#s9 .fcard.qmini, #s9 .fcard.active').length`;
   check('teacher → S9 form editor: title card + 5 question cards, 1 expanded', await screen() === 's9' && await ev(cards) === 5
     && await ev(`document.querySelectorAll('#s9 .fcard.active').length`) === 1 && await ev(`!!document.querySelector('#s9 [data-f="title"]')`));
@@ -87,19 +106,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('"ดูตัวอย่าง" → S5 Q2 with imported image + note', await screen() === 's5' && await ev(`document.querySelector('.qcount').textContent`) === 'ข้อ 2 จาก 5'
     && await ev(`!!document.querySelector('#s5 .imgbox img') && document.querySelector('#s5 .info').innerText.includes('formal verb')`));
   await send('Page.reload', {}); await sleep(1500);
-  await click('#dock [data-go="s0"]'); await click('[data-role="teacher"]'); await sleep(200); await click('#s9 .qmini[data-eq="2"]');
+  check('teacher preview page survives reload (teachers may view S5)', await screen() === 's5');
+  await click('#dock [data-go="s9"]'); await sleep(200); await click('#s9 .qmini[data-eq="2"]');
   check('edits + title persist after reload', await ev(`!!document.querySelector('#activeQ .att-img img')`) && await ev(`document.querySelector('#s9 [data-f="title"]').value`) === 'English Reading — Pilot');
-  await click('.side [data-go="s0"]'); await click('[data-role="examinee"]'); await sleep(200);
+  await click('.side [data-action="logout"]'); await sleep(200); await login('P-07', 'exam2026');
   check('examinee S1 shows the new exam title', await ev(`document.querySelector('#examName').textContent`) === 'English Reading — Pilot');
-  await click('#dock [data-go="s0"]'); await click('[data-role="teacher"]'); await sleep(200);
+  await click('#dock [data-action="logout"]'); await sleep(200); await login('teacher', 'teach2026');
   await click('.side [data-go="s7"]'); await sleep(200);
   check('S7 overview with 5 rows', await screen() === 's7' && await ev(`document.querySelectorAll('.tr.td').length`) === 5);
   await click('.tr.td[data-item="4"]'); await sleep(200);
   check('S8 item 4 insufficient-data state', await screen() === 's8' && await ev(`document.body.innerText.includes('ข้อมูลการมองไม่เพียงพอ') && !document.querySelector('.aoimap')`));
   await click('.seg [data-item="3"]'); await sleep(200);
   check('S8 segmented control → item 3 detail', await ev(`document.querySelector('#s8 .h1').textContent.startsWith('ข้อ 3')`) && await ev(`!!document.querySelector('.aoimap')`));
-  await click('.side [data-go="s0"]');
-  check('sidebar "เปลี่ยนบทบาท" → S0', await screen() === 's0');
+  await click('.side [data-action="logout"]'); await sleep(200);
+  check('sidebar "ออกจากระบบ" → S0, session cleared', await screen() === 's0' && await ev(`sessionStorage.getItem('examgaze.user')`) === null);
   check('no JS exceptions', errors.length === 0);
   if (errors.length) console.log(errors.join('\n'));
 

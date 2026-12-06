@@ -377,22 +377,42 @@ svg { display: block; }
 .aoi.off { border-color: rgba(142,142,147,.7); }
 .aoi.off > span { background: #8E8E93; }
 
-/* ---------- S0 role select ---------- */
-.role-head { position: absolute; left: 0; right: 0; top: 96px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.roles { position: absolute; left: 50%; top: 318px; transform: translateX(-50%); display: flex; gap: 24px; }
-.rolecard { width: 440px; height: 430px; border-radius: 32px; padding: 36px; display: flex; flex-direction: column; align-items: flex-start; text-align: left;
-  cursor: pointer; transition: transform .45s var(--spring), box-shadow .3s var(--ease); }
-.rolecard:hover { transform: translateY(-4px) scale(1.012); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 24px 48px rgba(0,0,0,.10); }
-.rolecard:focus-visible { outline: 3px solid rgba(0,113,227,.55); outline-offset: 3px; }
+/* ---------- S0 log in ---------- */
+.login-hero { position: absolute; left: 150px; top: 0; bottom: 0; width: 600px; display: flex; flex-direction: column; justify-content: center; }
+.hero-title { font-size: 50px; line-height: 1.2; margin-top: 8px;}
+.hero-roles { display: flex; flex-direction: column; gap: 12px; margin-top: 36px; }
+.hrole { display: flex; align-items: center; gap: 16px; width: 470px; padding: 16px 20px; border-radius: 20px; box-shadow: none; }
+.hrole .small { margin-top: 1px; }
 .ricon { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; color: #fff; flex: none; }
-.ricon.blue { background: linear-gradient(135deg, #5AC8FA, #0071E3); box-shadow: 0 8px 20px rgba(0,113,227,.28); }
-.ricon.indigo { background: linear-gradient(135deg, #8B8CF8, #6366F1 55%, #4F46E5); box-shadow: 0 8px 20px rgba(99,102,241,.30); }
-.rl { margin-top: 22px; }
-.rl li { font-size: 15px; }
-.rgo { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 999px; font-size: 16px; font-weight: 600;
-  background: var(--blue); color: #fff; box-shadow: 0 6px 16px rgba(0,113,227,.28); }
-.rolecard[data-role="teacher"] .rgo { background: #4F46E5; box-shadow: 0 6px 16px rgba(79,70,229,.28); }
-.role-foot { position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; }
+.ricon.sm { width: 44px; height: 44px; border-radius: 13px; }
+.ricon.xs { width: 36px; height: 36px; border-radius: 11px; }
+.ricon.blue { background: linear-gradient(135deg, #5AC8FA, #0071E3); box-shadow: 0 6px 16px rgba(0,113,227,.26); }
+.ricon.indigo { background: linear-gradient(135deg, #8B8CF8, #6366F1 55%, #4F46E5); box-shadow: 0 6px 16px rgba(99,102,241,.28); }
+.login-card { position: absolute; right: 150px; top: 50%; transform: translateY(-50%); width: 460px; border-radius: 32px; padding: 40px; display: flex; flex-direction: column; }
+.login-card.shake { animation: shake .45s var(--ease); }
+@keyframes shake { 20%, 60% { transform: translate(-8px, -50%); } 40%, 80% { transform: translate(8px, -50%); } }
+.login-card .field-label { display: block; }
+.lfield { position: relative; }
+.lfield .lic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.lfield .input { height: 48px; padding-left: 44px; font-size: 16px; }
+.lfield .input#lgPass { padding-right: 48px; }
+.lfield .input.err { border-color: rgba(255,159,10,.85); box-shadow: 0 0 0 4px rgba(255,159,10,.16); }
+.lfield .input.filled { animation: filled .9s var(--ease); }
+@keyframes filled { 0% { background: rgba(0,113,227,.16); } 100% { background: rgba(118,118,128,.07); } }
+.peek { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-3); }
+.peek:hover { background: rgba(0,0,0,.05); color: var(--ink); }
+.lerr { min-height: 34px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--amber); }
+.ldiv { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; font-size: 12px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.ldiv i { flex: 1; height: 1px; background: rgba(0,0,0,.08); }
+.demo { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 10px; border-radius: 16px; text-align: left;
+  background: rgba(118,118,128,.06); border: 1px solid rgba(0,0,0,.05); transition: background .2s, transform .35s var(--spring); }
+.demo + .demo { margin-top: 8px; }
+.demo:hover { background: rgba(0,113,227,.07); }
+.demo:active { transform: scale(.985); }
+.demo b { display: block; font-size: 15px; font-weight: 600; }
+.demo .mono { display: block; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 13px; color: var(--ink-2); margin-top: 1px; }
+.demo .use { font-size: 13px; font-weight: 600; color: var(--blue); white-space: nowrap; }
+#dock .dock-role { display: inline-flex; align-items: center; gap: 6px; }
 
 /* ---------- S9 exam editor — form style (Google / Microsoft Forms) ---------- */
 .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

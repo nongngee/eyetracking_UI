@@ -1,4 +1,4 @@
-/* Exam Gaze UI prototype — apple-light preset · S0 role select → examinee (S1–S6) or teacher (S9 editor, S7–S8 reports)
+/* Exam Gaze UI prototype — apple-light preset · S0 log in → examinee (S1–S6) or teacher (S9 editor, S7–S8 reports)
    Modes:  index.html                → interactive prototype
            ?export=1&screen=s5       → single static frame (1440×900) for screenshots
            ?all=1                    → all 8 static frames stacked (print to PDF)
@@ -20,6 +20,14 @@ const STORE = 'examgaze.quiz.v1', STORE_META = 'examgaze.meta.v1';
 const DEFAULT_QUIZ = clone(QUIZ);
 const META = { title: REPORT.exam, desc: 'แบบทดสอบการอ่านภาษาอังกฤษ ทำทีละข้อ ไม่จำกัดเวลา · ใช้ทดลองระบบวิเคราะห์พฤติกรรมการอ่าน' };
 const DEFAULT_META = clone(META);
+/* DEMO ACCOUNTS ONLY — the prototype checks passwords in the browser. A real system must authenticate on the
+   server (hashed passwords, HTTPS, server sessions) and never ship credentials in JavaScript. */
+const DEMO_USERS = [
+  { username: 'teacher', password: 'teach2026', role: 'teacher', name: 'อาจารย์ผู้สอน', initial: 'อ' },
+  { username: 'P-07', password: 'exam2026', role: 'examinee', name: 'ผู้เข้าร่วม P-07', code: 'P-07' },
+];
+const SESSION = 'examgaze.user';
+const findUser = u => DEMO_USERS.find(x => x.username.toLowerCase() === String(u || '').trim().toLowerCase());
 function loadSaved() {
   try { const s = JSON.parse(localStorage.getItem(STORE)); if (Array.isArray(s) && s.length) QUIZ.splice(0, QUIZ.length, ...s); } catch (e) { /* ignore */ }
   try { const m = JSON.parse(localStorage.getItem(STORE_META)); if (m && typeof m.title === 'string') Object.assign(META, m); } catch (e) { /* ignore */ }
@@ -57,6 +65,9 @@ const PATHS = {
   swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.4 4.2-7 8-7s7 2.6 8 7"/>',
+  logout: '<path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"/><path d="M14 17l5-5-5-5M19 12H8"/>',
+  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
 };
 function ic(name, size = 20, sw = 2) {
   if (name === 'dot-blue' || name === 'dot-gray') {
@@ -82,7 +93,7 @@ const BLOBS = '<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3">
 const BRAND = '<div class="brand"><span class="logo">' + ic('eye', 20) + '</span>ระบบวิเคราะห์การอ่านข้อสอบ</div>';
 
 /* ------------------------------------------------------------------ state */
-const state = { screen: 's0', role: null, q: 1, answers: {}, consent: [false, false], aoi: false, item: 3, timers: [],
+const state = { screen: 's0', user: null, q: 1, answers: {}, consent: [false, false], aoi: false, item: 3, timers: [],
   draft: null, meta: null, eq: 1, dirty: false, adv: false };   // adv = key-area panel open   // draft = teacher's unsaved copy of QUIZ, eq = question open in the editor
 function clearTimers() { state.timers.forEach(clearTimeout); state.timers = []; }
 
@@ -226,15 +237,16 @@ function renderReview(answers, root = $('#s6')) {
     <div class="h2">ส่งแบบทดสอบแล้ว</div>
     <p class="lead" style="margin-top:10px">ระบบปิดกล้องเรียบร้อย ขอบคุณที่เข้าร่วมการทดลอง</p>
     <div class="chip" style="margin-top:18px">${ic('camoff', 16)}กล้องปิดแล้ว</div>
-    <div class="row gap12" style="justify-content:center;margin-top:28px"><button class="btn secondary" data-close>ปิด</button><button class="btn primary" data-go="s0">กลับไปหน้าเลือกบทบาท</button></div>
+    <div class="row gap12" style="justify-content:center;margin-top:28px"><button class="btn secondary" data-close>ปิด</button><button class="btn primary" data-action="logout">ออกจากระบบ</button></div>
   </div></div>`;
 }
 
 /* ------------------------------------------------------------------ teacher shell */
+const tu = () => (state.user && state.user.role === 'teacher' ? state.user : DEMO_USERS[0]);
 function teacherShell(active, body) {
   const item = ([k, i, t]) => `<button class="nav ${k === active ? 'on' : ''}" ${/^s\d$/.test(k) ? `data-go="${k}"` : `data-action="${k}"`}>${ic(i, 18)}${t}</button>`;
   return `${BLOBS}
-  <header class="topbar glass" data-name="Top bar">${BRAND}<div class="topbar-right"><span class="chip">${ic('teacher', 16)}ผู้สอน</span><span class="avatar">อ</span></div></header>
+  <header class="topbar glass" data-name="Top bar">${BRAND}<div class="topbar-right"><span class="chip">${ic('teacher', 16)}${esc(tu().name)}</span><span class="avatar">${tu().initial}</span></div></header>
   <aside class="side glass col" data-name="Sidebar">
     <div class="sec">แบบทดสอบ</div>
     <div class="exam">${esc(META.title)}<div class="tiny">${QUIZ.length} ข้อ · ผู้เข้าร่วม ${REPORT.n} คน</div></div>
@@ -243,7 +255,7 @@ function teacherShell(active, body) {
     <div class="sec">รายงาน</div>
     <div class="col" style="gap:4px">${[['s7', 'grid', 'ภาพรวมรายข้อ'], ['s8', 'doc', 'รายละเอียดรายข้อ'], ['quality', 'pulse', 'คุณภาพข้อมูล'], ['csv', 'download', 'ส่งออกข้อมูล (CSV)']].map(item).join('')}</div>
     <div class="spacer"></div>
-    <button class="nav" data-go="s0">${ic('swap', 18)}เปลี่ยนบทบาท</button>
+    <button class="nav" data-action="logout">${ic('logout', 18)}ออกจากระบบ</button>
     <div class="tiny row gap8" style="padding:8px 12px 0;align-items:flex-start"><span style="margin-top:2px">${ic('shield', 15)}</span>แสดงเฉพาะผลรวมของกลุ่ม ไม่แสดงชื่อผู้สอบ</div>
   </aside>
   <main class="tmain">${body}</main>`;
@@ -527,13 +539,18 @@ function toast(icon, text) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200);
 }
 const TEACHER = ['s9', 's7', 's8'], EXAMINEE = ['s1', 's2', 's3', 's4', 's5', 's6'];
+// teacher screens need a teacher account; examinee screens need any account (teachers may preview them)
+const allowed = id => TEACHER.includes(id) ? !!state.user && state.user.role === 'teacher' : EXAMINEE.includes(id) ? !!state.user : true;
+const home = () => state.user ? (state.user.role === 'teacher' ? 's9' : 's1') : 's0';
 function go(id) {
-  if (!$$('.screen').some(s => s.id === id)) id = 's0';
+  if (!$$('.screen').some(s => s.id === id)) id = home();
+  if (!allowed(id)) { if (state.user) toast(ic('lock', 18), 'หน้านี้สำหรับผู้สอนเท่านั้น'); id = home(); }
+  if (id === 's0' && state.user) id = home();
   clearTimers();
   state.screen = id;
-  state.role = TEACHER.includes(id) ? 'teacher' : EXAMINEE.includes(id) ? 'examinee' : null;
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
-  if (id === 's1') { syncConsent(); $('#nQ').textContent = `ทำข้อสอบ ${QUIZ.length} ข้อ`; $('#examName').textContent = META.title; }
+  if (id === 's0') resetLogin();
+  if (id === 's1') { syncConsent(); $('#nQ').textContent = `ทำข้อสอบ ${QUIZ.length} ข้อ`; $('#examName').textContent = META.title; $('#pCode').textContent = state.user.code || state.user.username; }
   if (id === 's2') { resetCamera(); state.timers.push(setTimeout(passCamera, 2600)); }
   if (id === 's3') { calIdx = 0; calPaused = false; $('#calPause').classList.remove('on'); runCal(); }
   if (id === 's4') requestAnimationFrame(plotGrid);
@@ -548,17 +565,53 @@ function go(id) {
 
 function renderDock() {
   if (EXPORT) return;
+  const u = state.user;
+  if (!u) { $('#dock').innerHTML = '<button data-go="s0" class="on">S0 เข้าสู่ระบบ</button><span class="sep"></span><span class="dock-role">ผู้สอน teacher / teach2026 · ผู้สอบ P-07 / exam2026</span>'; return; }
   const ex = [['s1', 'S1 ยินยอม'], ['s2', 'S2 กล้อง'], ['s3', 'S3 สอบเทียบ'], ['s4', 'S4 ความแม่นยำ'], ['s5', 'S5 ข้อสอบ'], ['s6', 'S6 ตรวจทาน']];
   const te = [['s9', 'S9 ออกแบบข้อสอบ'], ['s7', 'S7 ภาพรวม'], ['s8', 'S8 รายข้อ']];
-  const list = state.role === 'teacher' ? te : state.role === 'examinee' ? ex : [];
-  const who = state.role === 'teacher' ? 'ผู้สอน' : state.role === 'examinee' ? 'ผู้ทำแบบทดสอบ' : '';
-  $('#dock').innerHTML = `<button data-go="s0">S0 เลือกบทบาท</button>`
-    + (who ? `<span class="sep"></span><span class="dock-role">${who}</span>` : '')
+  const list = u.role === 'teacher' ? te.concat(EXAMINEE.includes(state.screen) ? [[state.screen, 'ตัวอย่างหน้าผู้สอบ']] : []) : ex;
+  $('#dock').innerHTML = `<span class="dock-role">${ic(u.role === 'teacher' ? 'teacher' : 'student', 14)}${esc(u.name)}</span><span class="sep"></span>`
     + list.map(([k, t]) => `<button data-go="${k}">${t}</button>`).join('')
     + '<span class="sep"></span>'
-    + (state.role === 'examinee' ? `<button class="aoi-t ${state.aoi ? 'on' : ''}" data-action="aoi">AOI</button>` : '')
-    + '<button data-action="reset">รีเซ็ต</button>';
+    + (state.screen === 's5' ? `<button class="aoi-t ${state.aoi ? 'on' : ''}" data-action="aoi">AOI</button>` : '')
+    + `<button data-action="logout">ออกจากระบบ</button>`;
   $$('#dock [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === state.screen));
+}
+
+/* ------------------------------------------------------------------ S0 log in (demo accounts) */
+function setPeek(on) {
+  $('#lgPass').type = on ? 'text' : 'password';
+  const p = $('#s0 .peek'); p.innerHTML = ic(on ? 'eyeoff' : 'eye', 18); p.setAttribute('aria-label', on ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+}
+function loginError(msg, fields = []) {
+  $('#lgErr').innerHTML = msg ? `${ic('alert', 16, 2.6)}${msg}` : '';
+  ['#lgUser', '#lgPass'].forEach(s => $(s).classList.toggle('err', fields.includes(s)));
+  if (msg) { const c = $('#loginForm'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); }
+}
+function resetLogin() {
+  $('#lgPass').value = ''; setPeek(false); loginError('');
+  const b = $('#lgBtn'); b.disabled = false; b.textContent = 'เข้าสู่ระบบ';
+  if (!EXPORT) setTimeout(() => $('#lgUser').focus({ preventScroll: true }), 60);
+}
+function doLogin() {
+  const u = $('#lgUser').value, p = $('#lgPass').value;
+  if (!u.trim() || !p) return loginError('กรอกชื่อผู้ใช้และรหัสผ่าน', [!u.trim() && '#lgUser', !p && '#lgPass'].filter(Boolean));
+  const user = findUser(u);
+  if (!user || user.password !== p) return loginError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', ['#lgUser', '#lgPass']);
+  loginError('');
+  const b = $('#lgBtn'); b.disabled = true; b.textContent = 'กำลังเข้าสู่ระบบ…';
+  setTimeout(() => {
+    Object.assign(state, { user, answers: {}, q: 1, consent: [false, false], draft: null, meta: null, dirty: false, aoi: false });
+    try { sessionStorage.setItem(SESSION, user.username); } catch (e) { /* ignore */ }
+    go(home()); toast(ic('check', 18, 3), `ยินดีต้อนรับ ${user.name}`);
+  }, 500);
+}
+function logout() {
+  if (state.dirty && !confirm('มีการแก้ไขข้อสอบที่ยังไม่บันทึก ออกจากระบบเลยหรือไม่?')) return;
+  Object.assign(state, { user: null, answers: {}, q: 1, consent: [false, false], draft: null, meta: null, dirty: false, aoi: false });
+  try { sessionStorage.removeItem(SESSION); } catch (e) { /* ignore */ }
+  $$('.overlay.on').forEach(o => o.classList.remove('on'));
+  go('s0'); toast(ic('logout', 18), 'ออกจากระบบแล้ว');
 }
 
 function downloadCSV() {
@@ -570,8 +623,13 @@ function downloadCSV() {
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-item], .tr.td, [data-role], [data-eq]'); if (!t || t.disabled) return;
-  if (t.matches('[data-role]')) { go(t.dataset.role === 'teacher' ? 's9' : 's1'); return; }
+  const t = e.target.closest('button, [data-item], .tr.td, [data-eq]'); if (!t || t.disabled) return;
+  if (t.matches('[data-demo]')) {
+    const u = DEMO_USERS.find(x => x.role === t.dataset.demo);
+    $('#lgUser').value = u.username; $('#lgPass').value = u.password; loginError('');
+    ['#lgUser', '#lgPass'].forEach(s => { const f = $(s); f.classList.remove('filled'); void f.offsetWidth; f.classList.add('filled'); });
+    $('#lgBtn').focus(); return;
+  }
   if (t.matches('[data-check]')) { state.consent[+t.dataset.check] = !state.consent[+t.dataset.check]; syncConsent(); return; }
   if (t.hasAttribute('data-close')) { t.closest('.overlay').classList.remove('on'); if (t.closest('#calPause')) pauseCal(false); return; }
   if (t.matches('[data-eq]')) { state.eq = +t.dataset.eq; state.adv = false; renderEditor({ reveal: true }); return; }
@@ -591,7 +649,8 @@ document.addEventListener('click', e => {
   if (a === 'csv') downloadCSV();
   if (a === 'quality') toast(ic('info', 18), 'หน้าคุณภาพข้อมูลอยู่นอกขอบเขตต้นแบบ 0.1');
   if (a === 'aoi') { state.aoi = !state.aoi; t.classList.toggle('on', state.aoi); $('#s5').classList.toggle('show-aoi', state.aoi); toast(ic('eye', 18), state.aoi ? 'แสดงกรอบ AOI (มุมมองนักวิจัย — ผู้สอบไม่เห็น)' : 'ซ่อนกรอบ AOI'); }
-  if (a === 'reset') { state.answers = {}; state.q = 1; state.consent = [false, false]; state.draft = null; state.meta = null; state.dirty = false; go('s0'); }
+  if (a === 'logout') logout();
+  if (a === 'peek') setPeek($('#lgPass').type === 'password');
   // ---- S9 editor
   if (a === 'add-q') { state.draft.push({ id: state.draft.length + 1, topic: '', key: 'A', stem: '', choices: ['', '', '', ''], note: null }); state.eq = state.draft.length; state.adv = false; markDirty(); renderEditor({ reveal: true }); $('#s9 [data-f="stem"]').focus({ preventScroll: true }); }
   if (a === 'dup-q') { const c = clone(curQ()); state.draft.splice(state.eq, 0, c); renumber(); state.eq++; markDirty(); renderEditor({ reveal: true }); toast(ic('copy', 18), `ทำสำเนาเป็นข้อ ${state.eq} แล้ว`); }
@@ -610,7 +669,9 @@ document.addEventListener('click', e => {
     renderEditor({ reveal: true }); toast(ic('check', 18, 3), 'คืนค่าข้อสอบตัวอย่างแล้ว');
   }
 });
+document.addEventListener('submit', e => { if (e.target.id === 'loginForm') { e.preventDefault(); doLogin(); } });
 document.addEventListener('input', e => {
+  if (e.target.id === 'lgUser' || e.target.id === 'lgPass') { e.target.classList.remove('err'); return; }
   const f = e.target.dataset && e.target.dataset.f; if (!f || state.screen !== 's9') return;
   const v = e.target.value;
   if (f === 'title' || f === 'desc') state.meta[f] = v;
@@ -630,7 +691,7 @@ document.addEventListener('dragover', e => { if (state.screen !== 's9') return; 
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $$('#s9 [data-drop]').forEach(z => z.classList.remove('drag')); });
 document.addEventListener('drop', e => { if (state.screen !== 's9') return; e.preventDefault(); $$('#s9 [data-drop]').forEach(z => z.classList.remove('drag')); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) importImage(f); });
 document.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-role], [data-eq]')) { e.preventDefault(); e.target.click(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-eq]')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.matches && e.target.matches('input, textarea')) return;
   if (state.screen === 's3' && e.key === 'Escape') pauseCal(!calPaused);
   if (state.screen === 's5' && !$('#pauseOverlay.on')) {
@@ -654,6 +715,8 @@ function fit() {
 
 /* ------------------------------------------------------------------ static frames (export / Figma) */
 function staticFrames() {
+  state.user = DEMO_USERS[0];
+  $('#lgUser').value = 'teacher'; $('#lgPass').value = 'teach2026';
   state.consent = [true, true]; syncConsent();
   $('#nQ').textContent = `ทำข้อสอบ ${QUIZ.length} ข้อ`;
   drawCal(4, false);
@@ -671,7 +734,7 @@ function mirrorFields() {
     d.className = f.className + ' mirror' + (f.value ? '' : ' ph');
     d.setAttribute('style', f.getAttribute('style') || '');
     d.style.height = f.offsetHeight + 'px';              // keep the real box height (textarea rows)
-    d.textContent = f.value || f.placeholder;
+    d.textContent = f.value ? (f.type === 'password' ? '•'.repeat(f.value.length) : f.value) : f.placeholder;
     f.replaceWith(d);
   });
 }
@@ -781,6 +844,7 @@ function boot() {
     return;
   }
   loadSaved();
+  try { const s = sessionStorage.getItem(SESSION); if (s) state.user = findUser(s) || null; } catch (e) { /* ignore */ }
   $('#imgInput').addEventListener('change', e => { importImage(e.target.files[0]); e.target.value = ''; });
   fit(); addEventListener('resize', fit);
   go((location.hash || '#s0').slice(1));
